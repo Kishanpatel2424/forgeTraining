@@ -1,7 +1,16 @@
 # 06 · On-device speech and release checks
 
-1. **Add capability adapters.** Enable native on-device speech for supported Android and iOS device and locale combinations. Keep typing enabled if supported recognition or permission is unavailable. A denied recognition request must not fall back to network speech. Test capability states with mocked adapters and check actual behavior on both platforms.
-2. **Send final transcripts to typed review.** Display editable text and reuse the same parser and safeguards. Cancel or ignore background or partial transcripts. Verify no audio is retained and no schedule item is written by speech alone.
-3. **Run standalone device checks.** Install Android and iOS builds. Test airplane-mode typing and supported speech, denied permissions, app restart, upgrade, one-week overrides, benchmark comparisons, a recurring lift and JSON backup/restore. Record device, OS, locale, and observed result. Keep unverified device cases open.
+Use the review and safeguards in [plan 02](02-typed-schedule.md). Consult the native API sources in the [research plan](../RESEARCH-AND-IMPLEMENTATION-PLAN.md).
 
-**Done when** typed and supported spoken input both reach the same review flow on standalone builds, and an offline restart preserves the approved calendar and history.
+1. **Add platform adapters.** Check permissions, locale, recognizer support and installed offline models. Use Android’s dedicated on-device recognizer only when available. On iOS require on-device recognition when the recognizer supports it. Keep typing available at all times. Test unavailable support, denied permission, interruption, and failure without a network fallback.
+2. **Connect transcripts to the review flow.** Put final transcripts in the editable input and run the same parser and safeguards. Keep partial transcripts and raw audio out of persistent storage. Test a mixed request, a misheard negation, cancellation, reopening, and no SQLite writes until explicit approval.
+3. **Verify standalone devices.** Run the matrix below on physical Android and iOS devices with signed standalone builds. Record device, OS, locale, build, results and outstanding failures.
+
+| Check | Expected result |
+| --- | --- |
+| Airplane mode and supported voice | A final transcript reaches review. Unsupported configurations show typing. The transcript does not approve a schedule. |
+| Restart and upgrade | The approved calendar, original benchmarks, workout logs and lift history persist across relaunch, device restart and an in-place upgrade. |
+| Backup and export | Restore a backup from the prior version and round-trip a current backup. CSV remains readable and raw speech drafts are absent. |
+| End-to-end planning | Review a typed schedule and a dated override, then record a scaled benchmark and a linked lift. Changing a match preserves completed workouts. |
+
+**Done when** platform outcomes are recorded, supported speech and typing share the same approval flow, and all offline persistence checks pass on both platforms. Label any unverified case.

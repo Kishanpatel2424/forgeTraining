@@ -1,7 +1,9 @@
 # 01 · Calendar storage
 
-1. **Add recurring schedules.** Extend the versioned migrations and validation in `src/store.mjs` to store an approved weekly template and time zone. Do not change the plan screen. Add a SQLite fixture that upgrades the current schema while preserving an existing workout and all four benchmark types. Reopen twice and assert that the schedule does not duplicate.
-2. **Add dated overrides.** Store an override by local week-start date and template ID. Add a pure resolver that applies an override only to its selected week. Test an override, its preceding and following weeks, a year boundary, and a daylight-saving transition.
-3. **Round-trip schedule records.** Extend the backup handling in `src/store.mjs` and the existing settings flow. Restore a previous-version backup and a new backup with overrides. An invalid record must roll back the entire restore. CSV continues to export workout records.
+The first storage slice is in [PR #3](https://github.com/Kishanpatel2424/forgeTraining/pull/3). Review its migration and run the checks below before building the typed calendar.
 
-**Done when** the current version’s SQLite fixture migrates on the first open, overrides stay week-specific, and old and new backups restore successfully.
+1. **Migrate the record store.** Keep the current SQLite file and add schedule and override record types in a versioned transaction. Verify upgrade from schema v2 with a completed workout and all four original benchmark types. Open the database twice and compare the saved rows.
+2. **Resolve a week.** Scope one override to a template ID and local Monday date. A week without an override uses the recurring template. An explicitly empty override remains empty. Test New Year, daylight saving, different template IDs, and adjacent weeks.
+3. **Test backup compatibility.** Restore v1 JSON and round-trip v2 JSON with schedules and overrides. Reject orphan overrides and preserve all original rows after an attempted invalid restore. Confirm the same workouts produce the same CSV.
+
+**Done when** the storage tests pass, the migration preserves the existing database, and a reviewed storage commit is available to build on. Record native upgrade and airplane-mode verification as pending until tested on both platforms.

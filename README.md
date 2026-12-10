@@ -12,7 +12,7 @@ See the [small implementation plans](doc/plans/README.md) for proposed changes a
 
 ## Run from source
 
-Install Node.js 22.13+ or Node.js 24, then extract the ZIP and run these commands from the `forge-mobile` folder.
+Install Node.js 22.13+ or Node.js 24, then run these commands from the repository root.
 
 ```sh
 npm install
@@ -28,19 +28,34 @@ If Expo reports a native dependency mismatch, run `npx expo install --fix` befor
 2. Start an Android emulator, or enable USB debugging on your phone and connect it by USB. Confirm the device with `adb devices`.
 3. Run `npm run android` from the project folder. This launches a development build that uses Metro.
 
-### Install an Android APK
+### Download and run Forge on Android
 
-Build the standalone APK with the included EAS preview profile:
+There is currently no Android APK in GitHub Releases. Build one from the repository on a computer, then download it on your phone. The standalone app runs without Metro, and Forge does not require an account.
 
-```sh
-npx eas-cli@latest login
-npx eas-cli@latest build:configure
-npx eas-cli@latest build --platform android --profile preview
-```
+1. On a computer with Git and Node.js 22.13+ installed, get the source and install dependencies:
 
-Keep the existing `preview.android.buildType` set to `apk` if prompted to update the configuration. Open the resulting APK link on your Android phone, download the APK, then open it from Downloads. Android may ask you to allow installs from that source. Once installed, open Forge from your launcher. An Expo account is used to produce the build through EAS. Forge itself has no login.
+   ```sh
+   git clone https://github.com/Kishanpatel2424/forgeTraining.git
+   cd forgeTraining
+   npm install
+   ```
 
-To build on your own Android toolchain instead, run `npx expo prebuild --platform android`, configure your release signing in the generated Android project, and run `./gradlew :app:assembleRelease` from `android` (use `gradlew.bat` on Windows). Install the resulting signed APK using `adb install -r path/to/your-release.apk`.
+2. Sign in to Expo and build the APK using the included `preview` profile in `eas.json`. On first setup, EAS may ask you to create or link an Expo project and generate an Android signing key.
+
+   ```sh
+   npx eas-cli@latest login
+   npx eas-cli@latest build:configure
+   npx eas-cli@latest build --platform android --profile preview
+   ```
+
+3. When the build finishes, open the EAS build link on your Android phone. Tap **Install** or download the **.apk**, then open it from **Downloads**. If Android prompts you to allow installation from the browser or file manager, allow it for the APK you built. You can turn that permission off afterward.
+4. Tap **Install**, then open **Forge Training** from the app launcher. To check offline use, turn on airplane mode, open Forge, log a benchmark or workout set, and relaunch the app to confirm the entry is still there.
+
+For an update, build with the same Android application ID and signing key and install over the existing app. Export a JSON backup before changing signing keys or uninstalling so you can restore your workouts.
+
+If you already have a signed APK and Android platform tools, connect your phone with USB debugging enabled and run `adb install -r path/to/forge-training.apk`. To build locally, run `npx expo prebuild --platform android`, configure release signing, and run `./gradlew :app:assembleRelease` from `android/` (use `gradlew.bat` on Windows).
+
+See [Expo’s Android APK build guide](https://docs.expo.dev/build-reference/apk/) for EAS build and download details.
 
 ### iOS development
 

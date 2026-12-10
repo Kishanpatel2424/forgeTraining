@@ -1,10 +1,15 @@
 # 03 · Plan suggestions and sport rules
 
-1. **Allocate bounded sessions.** Add a pure session allocator that reuses `src/training.mjs` exercise choices. Fixed events and user time windows constrain each suggestion. Include a visible reason. Test warm-up and rest time against a 20-minute budget, unknown event duration, high fatigue, and a day-before-match conflict.
-2. **Add cricket and bowling logs.** Capture batting, bowling and fielding roles, deliveries or unknown workload, session type and recovery notes. Test that practice and match deliveries apply once and that a batter and pace bowler receive different suggestions for the same week.
-3. **Add soccer and American football separately.** Disambiguate football during setup. Add position and match minutes for soccer and position and contact exposure for American football. Use the respective research-plan rules. Test one fixture for each sport and a congested week that reduces optional hard work.
-4. **Add marathon suggestions.** Use recent volume, most recent long run, race date, and goal. Include easy work, an appropriate longer session, and strength within time windows. Test missing history, kilometer and mile equivalence, a short runway, and a missed long run. Never insert extra mileage as automatic catch-up.
-5. **Add CrossFit and combined goal priorities.** Place strength and skill before optional conditioning when the user prioritizes them. Test equipment substitution, priority conflicts, and reduced conditioning near a competition.
-6. **Replan the remaining week.** Show a diff after a missed session or a moved match. Apply only future changes with approval. Test that the recurring schedule, original revisions and completed workout IDs survive.
+Build on the approved calendar in [plan 02](02-typed-schedule.md). Follow the [research plan](../RESEARCH-AND-IMPLEMENTATION-PLAN.md) for evidence, limitations, and sport-specific defaults.
 
-**Done when** every sport has a fixture that fits available days and competition dates, and the user can review a replan without changing completed history.
+| Change | Scope | Acceptance test |
+| --- | --- | --- |
+| 1. Allocate sessions | Add a pure allocator that treats confirmed commitments as fixed, uses explicit available windows, and accounts for warm-up and rest. Return a reason for each session or empty slot. Reuse existing exercise choices. | A 20-minute window cannot receive 30 minutes of work. Unknown practice duration and day-before-competition fatigue defer optional hard work. Unsupported equipment and excluded movements stay out. |
+| 2. Cricket | Add batting, bowling and fielding roles and an optional workload log for deliveries, practice or match, effort and recovery. Distinguish zero from unknown. | A pace bowler and batter get different suggestions. Practice and match deliveries aggregate once. The sample Saturday match week offers a low-fatigue Friday option. |
+| 3. Soccer | Add position, match minutes and fixture spacing to soccer suggestions. | A goalkeeper and wide player see different options. Fixture congestion reduces optional hard work. Minutes played affect the next-day suggestion. |
+| 4. American football | Add a separate position, practice and contact-exposure profile. Clarify ambiguous “football” before choosing a program. Offer supplemental non-contact work. | Linemen and receivers receive different suggestions. A high-contact practice reduces optional work where recovery is limited. |
+| 5. Marathon | Collect recent volume, longest recent run, race date and goal. Allocate easy runs, a suitable long run and strength, with lower volume near a priority race. | Missing history asks for details. Miles and kilometers normalize consistently. A missed long run does not add catch-up mileage. |
+| 6. CrossFit and combined goals | Place strength, skill and conditioning according to the confirmed priority and available time. Flag incompatible priorities for review. | A short window honors the primary goal. A competition or high fatigue can remove optional conditioning. |
+| 7. Replan | Preview a diff for future open sessions after a moved competition or missed workout. Save an approved revision and retain previous revisions. | Cancel and stale approval preserve the current revision. Accepted edits preserve completed workout IDs, past sessions, and the recurring schedule. |
+
+**Done when** every sport has a tested calendar and the user can review the reason for each suggestion and approve a replan without rewriting history.

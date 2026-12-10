@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {backupOf,comparable,openStore,validateBackup} from '../src/store.mjs';
+import {defaults,recommend,volume,week} from '../src/training.mjs';
+import {workoutCsv} from '../src/transfer.mjs';
+
+function adapter(file) {
+  const sqlite=new DatabaseSync(file);
+  const db={
+    close:()=>sqlite.close(),
+    execAsync:async sql=>sqlite.exec(sql),
+    getFirstAsync:async sql=>sqlite.prepare(sql).get(),
+    getAllAsync:async sql=>sqlite.prepare(sql).all(),
+    runAsync:async (sql,args)=>sqlite.prepare(sql).run(...args),
+    async withExclusiveTransactionAsync(fn) {
+      sqlite.exec('BEGIN EXCLUSIVE');
+      try {await fn(db);sqlite.exec('COMMIT');}
+      catch(error){sqlite.exec('ROLLBACK');throw error;}
+    },
+  };
+  return db;
+}
+const fixture=t=>{
+  const dir=mkdtempSync(join(tmpdir(),'forge-db-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  return join(dir,'forge.db');
+};
+const day='2026-12-10';
+const profile={kind:'profile',id:'local',day,data:{...defaults}};
+const benchmark={kind:'benchmark',id:'b1',day,data:{type:'run',variation:'Outdoor run',distance:1609.344,result:510,notes:''}};
+const set={name:'Goblet squat',variation:'',kg:20,reps:12,rir:3,seconds:null,distance:null,rounds:null,intervals:null,form:true,notes:'=unsafe'};
+const workout={kind:'workout',id:'w1',day,data:{title:'Training',status:'active',fatigue:'Normal',notes:'',sets:[set]}};
+const plan={kind:'plan',id:'0',day,data:week(defaults)[0]};
+const measurement={kind:'measurement',id:day,day,data:{kg:78}};
+
+test('benchmarks, workout entries, profile, plan and measurements persist without reseeding',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  assert.deepEqual(await store.list(),[]);
+  for(const row of [profile,benchmark,workout,plan,measurement])await store.put(row);
+  const expected=await store.list();
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  assert.deepEqual(await store.list(),expected);
+  await store.put({...workout,data:{...workout.data,status:'complete',sets:[set,{...set,reps:10}]}});
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  const rows=await store.list();
+  assert.equal(rows.length,5);
+  assert.equal(rows.find(r=>r.id==='w1').data.sets.length,2);
+  assert.equal(rows.find(r=>r.id==='w1').data.status,'complete');
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,2);
+  db.close();
+});
+test('version-one data survives the version-two index migration',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  await store.put(benchmark);
+  await db.execAsync('DROP INDEX records_kind_day; PRAGMA user_version=1;');
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  assert.deepEqual(await store.list(),[benchmark]);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,2);
+  db.close();
+});
+test('JSON round trip, invalid restore and interrupted restore preserve the correct records',async t=>{
+  const db=adapter(fixture(t));
+  const store=await openStore(db);
+  t.after(()=>db.close());
+  await store.put(profile);
+  await store.put(workout);
+  const saved=JSON.parse(JSON.stringify(backupOf(await store.list())));
+  await store.put(benchmark);
+  await assert.rejects(store.restore({format:'forge-mobile',version:1,records:[profile,profile]}));
+  assert.equal((await store.list()).length,3);
+  await db.execAsync("CREATE TRIGGER interrupt_restore BEFORE INSERT ON records WHEN NEW.kind='workout' BEGIN SELECT RAISE(ABORT,'injected write failure'); END;");
+  await assert.rejects(store.restore(saved),/injected write failure/);
+  assert.equal((await store.list()).length,3);
+  await db.execAsync('DROP TRIGGER interrupt_restore;');
+  assert.ok(validateBackup(saved));
+  await store.restore(saved);
+  assert.deepEqual(await store.list(),saved.records);
+  const csv=workoutCsv(saved.records,'kg');
+  assert.match(csv,/"20","12","3"/);
+  assert.match(csv,/"'=unsafe"/);
+});
+test('benchmarks compare by exact distance and variation; lifting progression needs good form',()=>{
+  assert.ok(comparable(benchmark.data,{...benchmark.data,result:510}));
+  assert.ok(!comparable(benchmark.data,{...benchmark.data,variation:'Treadmill run'}));
+  assert.ok(!comparable(benchmark.data,{...benchmark.data,distance:1000}));
+  const squat=week(defaults)[0].moves[0];
+  const session={id:'w',date:day,sets:[set,set],fatigue:'Normal'};
+  assert.equal(recommend(squat,[session],'kg').kg,21);
+  assert.equal(recommend(squat,[{...session,fatigue:'High'}],'kg').kg,19);
+  assert.equal(recommend(squat,[{...session,sets:[set,{...set,form:false}]}],'kg').kg,20);
+  assert.equal(volume([set,set]),480);
+});

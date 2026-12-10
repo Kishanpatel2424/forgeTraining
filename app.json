@@ -1,0 +1,14 @@
+{
+  "expo":{
+    "name":"Forge Training",
+    "slug":"forge-training-mobile",
+    "version":"1.0.0",
+    "orientation":"portrait",
+    "userInterfaceStyle":"dark",
+    "icon":"./assets/icon.png",
+    "android":{"package":"com.forgetraining.mobile","versionCode":1,"allowBackup":false,"adaptiveIcon":{"foregroundImage":"./assets/adaptive.png","backgroundColor":"#d6fa73"}},
+    "ios":{"bundleIdentifier":"com.forgetraining.mobile","buildNumber":"1","supportsTablet":false,"config":{"usesNonExemptEncryption":false}},
+    "plugins":["expo-sqlite"],
+    "updates":{"enabled":false}
+  }
+}

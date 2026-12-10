@@ -1,0 +1,158 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,Pressable,ScrollView,Text,View} from 'react-native';
+import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
+import {StatusBar} from 'react-native';
+import {openDatabaseAsync} from 'expo-sqlite';
+import * as DocumentPicker from 'expo-document-picker';
+import {File,Paths} from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import {backupOf,id,openStore,validateBackup} from './store.mjs';
+import {defaults,today} from './training.mjs';
+import {workoutCsv} from './transfer.mjs';
+import {Body,Button,Card,Hero,Row,Title,color,styles} from './ui.jsx';
+import Benchmarks from './Benchmarks.jsx';
+import {Plan,Preferences} from './Plan.jsx';
+import Workout from './Workout.jsx';
+import Progress from './Progress.jsx';
+import Learn from './Learn.jsx';
+
+const tabs=[['plan','Plan'],['benchmark','Baseline'],['log','Log'],['progress','Progress'],['more','More']];
+const fresh=()=>({status:'active',title:'Workout',notes:'',fatigue:'Normal',sets:[],targets:[],conditioning:null});
+let startup;
+function connect() {
+  if(!startup)startup=openDatabaseAsync('forge-training.db').then(openStore).catch(error=>{startup=null;throw error;});
+  return startup;
+}
+function TrainingApp() {
+  const [database,setDatabase]=useState(null);
+  const [records,setRecords]=useState([]);
+  const [failure,setFailure]=useState('');
+  const [startupAttempt,retry]=useState(0);
+  const [page,go]=useState('plan');
+  const [more,setMore]=useState('settings');
+  const [selected,setSelected]=useState(null);
+  const [notice,setNotice]=useState('');
+  const [transferring,setTransferring]=useState(false);
+  const pending=useRef(Promise.resolve());
+  const starting=useRef(false);
+  useEffect(()=>{
+    let live=true;
+    connect().then(async store=>{
+      const rows=await store.list();
+      if(live){setRecords(rows);setDatabase(store);}
+    }).catch(error=>{if(live)setFailure(error.message);});
+    return ()=>{live=false;};
+  },[startupAttempt]);
+
+  const profileRecord=records.find(r=>r.kind==='profile');
+  const profile=profileRecord?.data||defaults;
+  const workouts=records.filter(r=>r.kind==='workout');
+  const benchmarks=records.filter(r=>r.kind==='benchmark');
+  const measurements=records.filter(r=>r.kind==='measurement');
+  const plans=records.filter(r=>r.kind==='plan');
+  const change=next=>{setNotice('');go(next);};
+  const queue=task=>{
+    const operation=pending.current.then(task);
+    pending.current=operation.catch(()=>{});
+    return operation;
+  };
+  const put=record=>queue(async ()=>{
+    try {
+      await database.put(record);
+      setRecords(await database.list());
+      setNotice('Saved on this device.');
+      return true;
+    } catch(error) {
+      Alert.alert('Could not save',error.message);
+      return false;
+    }
+  });
+  async function saveProfile(data) {
+    if(await put({kind:'profile',id:'local',day:today(),data})&&!profileRecord)change('benchmark');
+  }
+  async function startWorkout(plan) {
+    if(starting.current)return;
+    starting.current=true;
+    try {
+      const workoutId=id();
+      const data=plan?{...fresh(),title:plan.title,conditioning:plan.conditioning||null,prescription:plan.moves,
+        targets:[...plan.moves.map(m=>m.name),...(plan.conditioning?[plan.conditioning.title]:[])]}:fresh();
+      if(await put({kind:'workout',id:workoutId,day:today(),data})){setSelected(workoutId);change('log');}
+    } finally {starting.current=false;}
+  }
+  async function share(format) {
+    setTransferring(true);
+    try {
+      if(!await Sharing.isAvailableAsync())throw new Error('File sharing is unavailable on this device.');
+      const snapshot=await queue(()=>database.list());
+      const json=format==='json';
+      const file=new File(Paths.cache,'forge-'+(json?'backup':'workouts')+'-'+today()+'.'+format);
+      file.write(json?JSON.stringify(backupOf(snapshot),null,2):workoutCsv(snapshot,profile.unit));
+      await Sharing.shareAsync(file.uri,{mimeType:json?'application/json':'text/csv',UTI:json?'public.json':'public.comma-separated-values-text'});
+    } catch(error) {Alert.alert('Export unavailable',error.message);}
+    finally {setTransferring(false);}
+  }
+  async function pickBackup() {
+    setTransferring(true);
+    try {
+      const selection=await DocumentPicker.getDocumentAsync({type:['application/json','text/plain','application/octet-stream'],copyToCacheDirectory:true});
+      if(selection.canceled)return;
+      const file=new File(selection.assets[0].uri);
+      if(file.size>12_000_000)throw new Error('The backup is larger than 12 MB.');
+      const backup=JSON.parse(await file.text());
+      if(!validateBackup(backup))throw new Error('Choose a valid Forge mobile JSON backup.');
+      Alert.alert('Replace local records?','This restores the selected backup. Export your current data first if you want to keep a copy.',[
+        {text:'Cancel',style:'cancel'},
+        {text:'Restore',style:'destructive',onPress:()=>queue(async ()=>{
+          try {
+            await database.restore(backup);
+            setRecords(await database.list());
+            setSelected(null);
+            setNotice('Backup restored.');
+          } catch(error) {Alert.alert('Restore failed',error.message);}
+        })},
+      ]);
+    } catch(error) {Alert.alert('Could not open backup',error.message);}
+    finally {setTransferring(false);}
+  }
+
+  let screen;
+  if(!database)screen=<Hero title="Forge Training">{failure?<><Body>{failure}</Body>
+    <Button label="Retry database" onPress={()=>{setFailure('');retry(attempt=>attempt+1);}}/></>:<ActivityIndicator color={color.lime}/>}</Hero>;
+  else if(page==='benchmark')screen=<Benchmarks records={benchmarks} put={put} onDone={()=>change('plan')}/>;
+  else if(page==='log')screen=<Workout workouts={workouts} selected={selected} setSelected={setSelected} onNew={startWorkout} profile={profile} put={put}/>;
+  else if(page==='progress')screen=<Progress workouts={workouts} profile={profile} onBench={()=>change('benchmark')}/>;
+  else if(page==='more')screen=<>
+    <Row><Button label="Settings" selected={more==='settings'} onPress={()=>setMore('settings')}/><Button label="Research & nutrition" selected={more==='learn'} onPress={()=>setMore('learn')}/></Row>
+    {more==='learn'?<Learn profile={profile} measurements={measurements} put={put}/>:<>
+      <Hero title="Settings & backup"><Body muted>Core features work offline. Workouts and measurements are saved on this device.</Body></Hero>
+      <Card><Title>Backup and restore</Title>
+        <Body>Uninstalling Forge or losing this phone can erase its local database. Save a JSON backup somewhere you can access again. CSV is for workout spreadsheets.</Body>
+        <Row><Button primary disabled={transferring} label="Export JSON backup" onPress={()=>share('json')}/>
+          <Button disabled={transferring} label="Export workout CSV" onPress={()=>share('csv')}/>
+          <Button disabled={transferring} label="Restore JSON" onPress={pickBackup}/></Row>
+      </Card>
+      <Preferences key={JSON.stringify(profile)} profile={profile} onSave={saveProfile}/>
+    </>}
+  </>;
+  else if(!profileRecord)screen=<><Hero title="Build your training week"><Body muted>Set your preferences, then log any baseline tests you are ready for.</Body>
+    <Button label="Enter known benchmark results now" onPress={()=>change('benchmark')}/></Hero>
+    <Preferences profile={profile} onSave={saveProfile}/></>;
+  else screen=<Plan profile={profile} plans={plans} workouts={workouts} put={put} onStart={startWorkout} onBench={()=>change('benchmark')}/>;
+
+  return <SafeAreaView style={styles.root}>
+    <StatusBar barStyle="light-content" backgroundColor={color.bg}/>
+    <ScrollView key={page+'-'+(page==='log'?(selected||'history'):page==='more'?more:'')} style={styles.root}
+      contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {screen}
+    </ScrollView>
+    {!!notice&&<View accessible accessibilityLiveRegion="polite" style={{paddingHorizontal:16,paddingVertical:6}}>
+      <Text style={{color:color.lime}}>{notice}</Text>
+    </View>}
+    {database&&<View accessibilityRole="tablist" style={styles.nav}>{tabs.map(([key,label])=><Pressable key={key} onPress={()=>change(key)}
+      accessibilityRole="tab" accessibilityState={{selected:page===key}} style={[styles.tab,page===key&&{borderColor:color.lime}]}>
+      <Text style={{color:page===key?color.lime:color.muted,fontWeight:'750',textAlign:'center'}}>{label}</Text>
+    </Pressable>)}</View>}
+  </SafeAreaView>;
+}
+export default function App(){return <SafeAreaProvider><TrainingApp/></SafeAreaProvider>;}

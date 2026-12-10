@@ -1,0 +1,101 @@
+// The schema only changes inside versioned migrations. Opening an existing
+// database does not write or seed any data.
+const migrations = [
+  `CREATE TABLE records (
+    kind TEXT NOT NULL CHECK (kind IN ('profile','benchmark','plan','workout','measurement')),
+    id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    payload TEXT NOT NULL CHECK (json_valid(payload)),
+    PRIMARY KEY (kind, id)
+  );`,
+  `CREATE INDEX records_kind_day ON records(kind, day DESC, id DESC);`,
+];
+const insert = `INSERT INTO records(kind,id,day,payload) VALUES (?,?,?,?)
+  ON CONFLICT(kind,id) DO UPDATE SET day=excluded.day,payload=excluded.payload`;
+const query = 'SELECT kind,id,day,payload FROM records ORDER BY day DESC,id DESC';
+const kinds = ['profile','benchmark','plan','workout','measurement'];
+const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const date = x => typeof x === 'string' && datePattern.test(x) &&
+  Number.isFinite(Date.parse(x)) && new Date(x).toISOString().slice(0,10) === x;
+const string = (x, max=500) => typeof x === 'string' && x.length <= max;
+const number = (x,min=0,max=1e8) => typeof x === 'number' && Number.isFinite(x) && x >= min && x <= max;
+const optional = x => x === null || number(x);
+const integer = (x,min,max) => Number.isInteger(x) && number(x,min,max);
+const oneOf = (x,list) => list.includes(x);
+const named = (x,max=100) => string(x,max) && x.trim().length > 0;
+export const benchmarkTypes = {
+  run: {title:'One-mile run', distance:1609.344, unit:'seconds', variations:['Outdoor run','Treadmill run','Outdoor run/walk','Treadmill run/walk'], instructions:'Use the same measured course or treadmill setup. Warm up with easy walking or jogging, then sustain a manageable pace.'},
+  row: {title:'1,000-meter row', distance:1000, unit:'seconds', variations:['Indoor rower'], instructions:'Use the same machine and resistance setting. Warm up easily and use controlled strokes. Note the setting for your next attempt.'},
+  pull: {title:'Pull-ups', distance:0, unit:'reps', variations:['Unassisted pull-up','Band-assisted pull-up','Machine-assisted pull-up','Inverted row'], instructions:'Use the same grip and range of motion. Stop when you cannot finish another controlled rep. Record the band or assistance setting as part of the variation.'},
+  push: {title:'Push-ups', distance:0, unit:'reps', variations:['Standard push-up','Incline push-up','Knee push-up','Wall push-up'], instructions:'Use a consistent hand position and range of motion. Stop when form changes. Record incline height or setup as part of the variation.'},
+};
+export const id = () => Date.now().toString(36).padStart(10,'0') + '-' + Math.random().toString(36).slice(2,11);
+const setIsValid = s => s && named(s.name) && string(s.variation,100) && string(s.notes) && typeof s.form === 'boolean' &&
+  ['kg','reps','rir','seconds','distance','rounds','intervals'].every(key=>optional(s[key])) &&
+  (s.reps === null || integer(s.reps,1,999)) && (s.rir === null || integer(s.rir,0,20)) &&
+  (s.intervals === null || integer(s.intervals,0,9999)) &&
+  (s.reps > 0 || s.seconds > 0 || s.distance > 0 || s.rounds > 0 || s.intervals > 0);
+const conditionIsValid = c => c == null || named(c.title) && named(c.text,400) && integer(c.minutes,1,90);
+function validRecord(r) {
+  if (!r || !kinds.includes(r.kind) || !named(r.id) || !date(r.day) || !r.data || typeof r.data !== 'object') return false;
+  const v = r.data;
+  switch (r.kind) {
+    case 'profile': return r.id === 'local' && oneOf(v.experience,['New','Intermediate','Experienced']) &&
+      oneOf(v.goal,['Muscle gain','Max strength','Conditioning','Muscle + strength']) && Array.isArray(v.equipment) &&
+      v.equipment.every(x=>oneOf(x,['Dumbbells','Barbell','Bands','Run space'])) && integer(v.days,2,5) &&
+      oneOf(v.minutes,[20,25,35,45,60]) && oneOf(v.unit,['kg','lb']) && string(v.avoid,240) && typeof v.estimated === 'boolean';
+    case 'benchmark': return Object.hasOwn(benchmarkTypes,v.type) && named(v.variation) && string(v.notes) &&
+      v.distance === benchmarkTypes[v.type].distance && (v.distance ? number(v.result,0.01,86400) : integer(v.result,0,999));
+    case 'measurement': return number(v.kg,0.1,700);
+    case 'plan': return /^[0-6]$/.test(r.id) && named(v.title) && (v.rest === true || named(v.purpose,500)) &&
+      Array.isArray(v.moves) && v.moves.length <= 20 && typeof v.rest === 'boolean' && conditionIsValid(v.conditioning) &&
+      v.moves.every(m=>m && named(m.name) && string(m.pattern,40) && integer(m.sets,1,12) &&
+        integer(m.min,1,100) && integer(m.max,m.min,100) && integer(m.rest,0,900) && integer(m.target,1,8) && optional(m.kg));
+    case 'workout': return named(v.title) && oneOf(v.fatigue,['Low','Normal','High']) && string(v.notes) &&
+      oneOf(v.status,['active','complete']) && Array.isArray(v.sets) && v.sets.length <= 300 && v.sets.every(setIsValid) &&
+      (v.status==='active'||v.sets.length>0) && conditionIsValid(v.conditioning) &&
+      (v.targets===undefined||Array.isArray(v.targets)&&v.targets.every(x=>named(x))) &&
+      (v.prescription===undefined||Array.isArray(v.prescription)&&v.prescription.length<=20&&v.prescription.every(m=>
+        m&&named(m.name)&&integer(m.sets,1,12)&&integer(m.min,1,100)&&integer(m.max,m.min,100)&&
+        integer(m.rest,0,900)&&integer(m.target,1,8)&&optional(m.kg)));
+  }
+}
+export function validateBackup(backup) {
+  if (!backup || backup.format !== 'forge-mobile' || backup.version !== 1 || !Array.isArray(backup.records) ||
+      backup.records.length > 25000 || !backup.records.every(validRecord)) return false;
+  const keys = backup.records.map(record=>JSON.stringify([record.kind,record.id]));
+  return new Set(keys).size === keys.length;
+}
+const write = (db,r) => db.runAsync(insert,[r.kind,r.id,r.day,JSON.stringify(r.data)]);
+
+export async function openStore(db) {
+  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+  await db.withExclusiveTransactionAsync(async tx => {
+    const current = (await tx.getFirstAsync('PRAGMA user_version')).user_version;
+    if (current > migrations.length) throw new Error('Update Forge to open this database.');
+    for (let index=current; index<migrations.length; index++) {
+      await tx.execAsync(migrations[index]);
+      await tx.execAsync('PRAGMA user_version = '+(index+1));
+    }
+  });
+
+  return {
+    async list() {
+      return (await db.getAllAsync(query)).map(row=>({...row,data:JSON.parse(row.payload)}))
+        .map(({kind,id,day,data})=>({kind,id,day,data}));
+    },
+    async put(record) {
+      if (!validRecord(record)) throw new Error('Check the values in this entry.');
+      await write(db,record);
+    },
+    async restore(backup) {
+      if (!validateBackup(backup)) throw new Error('Choose a valid Forge mobile JSON backup.');
+      await db.withExclusiveTransactionAsync(async tx => {
+        await tx.execAsync('DELETE FROM records');
+        for (const row of backup.records) await write(tx,row);
+      });
+    },
+  };
+}
+export const backupOf = records => ({format:'forge-mobile',version:1,records});
+export const comparable = (a,b) => a.type===b.type && a.distance===b.distance && a.variation===b.variation;

@@ -8,3 +8,5 @@ Start with the benchmark descriptions and limitations in the [research plan](../
 4. **Offer an occasional assessment.** After the allocator in [plan 03](03-sport-planning.md) is available, offer a reviewable benchmark slot. Test that a priority event or high fatigue can remove the optional assessment while ordinary strength remains.
 
 **Done when** users can log, reopen and restore two equivalent Cindy attempts and one scaled attempt, with direct score comparisons limited to equivalent conditions.
+
+The [CrossFit block and WOD specification](../CROSSFIT-WOD-PROGRAMMING.md) defines how benchmark attempts fit alongside regular conditioning, recorded scaling, and block review.

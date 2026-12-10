@@ -1,26 +1,35 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Text} from 'react-native';
 import {Body,Button,Card,Choice,Hero,Input,Row,Title,styles} from './ui.jsx';
 import {toDisplay,toKg,round} from './training.mjs';
+import {remainingSeconds,startTimer,timerAfterEntry} from './workout-timer.mjs';
 
 const blank=(name,weight='')=>({name:name||'',variation:'',weight,reps:'',rir:'',seconds:'',distance:'',rounds:'',intervals:'',notes:'',form:false});
 const numeric=x=>String(x).trim()===''?null:Number(String(x).replace(',','.'));
 
-function Timer({conditioning}) {
-  const [end,setEnd]=useState(0);
-  const [now,setNow]=useState(Date.now());
+function Timer({timer,conditioning,rest,busy,save}) {
+  const [now,setNow]=useState(Date.now);
   useEffect(()=>{
-    if(!end)return;
-    const timer=setInterval(()=>setNow(Date.now()),250);
-    return ()=>clearInterval(timer);
-  },[end]);
-  const left=Math.max(0,Math.ceil((end-now)/1000));
-  const start=seconds=>{const current=Date.now();setNow(current);setEnd(current+seconds*1000);};
-  return <Card><Title>Timer</Title>
-    <Text style={styles.emphasis}>{end?(left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Time complete'):'Ready'}</Text>
-    <Row><Button label="Rest 60s" onPress={()=>start(60)}/><Button label="Rest 90s" onPress={()=>start(90)}/>
-      {conditioning&&<Button label={conditioning.minutes+' min'} onPress={()=>start(conditioning.minutes*60)}/>}
-      {end>0&&<Button label="Stop" onPress={()=>setEnd(0)}/>}
+    if(!timer)return;
+    setNow(Date.now());
+    const tick=setInterval(()=>setNow(Date.now()),250);
+    return ()=>clearInterval(tick);
+  },[timer?.startedAt,timer?.kind,timer?.seconds]);
+  const left=timer?remainingSeconds(timer,now):0;
+  const wodMinutes=conditioning?.minutes??10;
+  const start=(kind,seconds)=>{
+    if(timer && left){
+      Alert.alert('Replace current timer?', 'The active countdown will stop.', [
+        {text:'Cancel',style:'cancel'},{text:'Replace',onPress:()=>save(startTimer(kind,seconds))},
+      ]);
+    }else save(startTimer(kind,seconds));
+  };
+  return <Card><Title>{timer?.kind==='wod'?'WOD timer':'Workout timer'}</Title>
+    <Text style={styles.emphasis}>{timer?(left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Time complete'):'Ready'}</Text>
+    <Row>
+      <Button label={'Rest '+rest+'s'} disabled={busy} onPress={()=>start('rest',rest)}/>
+      <Button label={'Start WOD · '+wodMinutes+' min'} disabled={busy} onPress={()=>start('wod',wodMinutes*60)}/>
+      {timer&&<Button label="Clear timer" disabled={busy} onPress={()=>save(null)}/>}
     </Row>
   </Card>;
 }
@@ -38,6 +47,7 @@ function Editor({record,profile,put}) {
   const [fatigue,setFatigue]=useState(data.fatigue);
   const [notes,setNotes]=useState(data.notes);
   const [busy,setBusy]=useState(false);
+  const saving=useRef(false);
   const field=(key,x)=>setForm(old=>({...old,[key]:x}));
   const target=data.prescription?.find(move=>move.name===form.name);
   const distanceUnit=profile.unit==='kg'?1000:1609.344;
@@ -48,11 +58,12 @@ function Editor({record,profile,put}) {
     setEntry(index);
   }
   async function commit(next,completion=false) {
-    if(busy)return false;
+    if(saving.current)return false;
+    saving.current=true;
     setBusy(true);
     try {
-      return await put({...record,day,data:{...next,title:title.trim(),fatigue,notes,status:completion?'complete':data.status}});
-    } finally {setBusy(false);}
+      return await put({...record,day,data:{...next,title:title.trim(),fatigue,notes,status:completion?'complete':data.status,...(completion?{timer:null}:{})}});
+    } finally {saving.current=false;setBusy(false);}
   }
   async function log() {
     const old=entry==null?null:data.sets[entry];
@@ -75,7 +86,10 @@ function Editor({record,profile,put}) {
     }
     const sets=[...data.sets];
     if(entry==null)sets.push(set);else sets[entry]=set;
-    if(await commit({...data,sets})){
+    const next=data.status==='active' && entry==null
+      ? {...data,sets,timer:timerAfterEntry(data,set,sets)}
+      : {...data,sets};
+    if(await commit(next)){
       setEntry(null);
       setForm(oldForm=>({...oldForm,reps:'',rir:'',form:false,notes:'',seconds:'',distance:'',rounds:'',intervals:''}));
     }
@@ -96,7 +110,7 @@ function Editor({record,profile,put}) {
       <Input label="Workout notes" value={notes} onChange={setNotes} maxLength={500}/>
       <Button label="Save workout details" disabled={busy} onPress={()=>commit(data)}/>
     </Card>
-    {data.status==='active'&&<Timer conditioning={data.conditioning}/>}
+    {data.status==='active'&&<Timer timer={data.timer} conditioning={data.conditioning} rest={target?.rest||90} busy={busy} save={timer=>commit({...data,timer})}/>}
     {data.conditioning&&<Card><Title>{data.conditioning.title}</Title><Body>{data.conditioning.text}</Body></Card>}
     <Card>
       <Title>{entry===null?'Log an entry':'Edit entry '+(entry+1)}</Title>

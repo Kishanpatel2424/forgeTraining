@@ -152,3 +152,22 @@ test('benchmarks compare by exact distance and variation; lifting progression ne
   assert.equal(recommend(squat,[{...session,sets:[set,{...set,form:false}]}],'kg').kg,20);
   assert.equal(volume([set,set]),480);
 });
+
+test('active workout timers persist through reopening and backups',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  const timer={kind:'wod',seconds:360,startedAt:1_800_000_000_000};
+  const active={...workout,data:{...workout.data,timer}};
+  await store.put(active);
+  db.close();
+  db=adapter(path);
+  t.after(()=>db.close());
+  store=await openStore(db);
+  assert.deepEqual(await store.list(),[active]);
+  const backup=backupOf(await store.list());
+  await assert.rejects(store.put({...active,data:{...active.data,status:'complete'}}));
+  await store.put({...active,data:{...active.data,status:'complete',timer:null}});
+  assert.equal((await store.list())[0].data.timer,null);
+  await store.restore(backup);
+  assert.deepEqual(await store.list(),[active]);
+});

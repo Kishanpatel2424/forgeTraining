@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
-import {Alert,Text} from 'react-native';
-import {Body,Button,Card,Choice,Hero,Input,Row,Title,styles} from './ui.jsx';
+import {Alert} from 'react-native';
+import {Body,Button,Card,Choice,Emphasis,Hero,Input,Row,Title} from './ui.jsx';
 import {toDisplay,toKg,round} from './training.mjs';
 
 const blank=(name,weight='')=>({name:name||'',variation:'',weight,reps:'',rir:'',seconds:'',distance:'',rounds:'',intervals:'',notes:'',form:false});
@@ -17,7 +17,7 @@ function Timer({conditioning}) {
   const left=Math.max(0,Math.ceil((end-now)/1000));
   const start=seconds=>{const current=Date.now();setNow(current);setEnd(current+seconds*1000);};
   return <Card><Title>Timer</Title>
-    <Text style={styles.emphasis}>{end?(left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Time complete'):'Ready'}</Text>
+    <Emphasis>{end?(left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Time complete'):'Ready'}</Emphasis>
     <Row><Button label="Rest 60s" onPress={()=>start(60)}/><Button label="Rest 90s" onPress={()=>start(90)}/>
       {conditioning&&<Button label={conditioning.minutes+' min'} onPress={()=>start(conditioning.minutes*60)}/>}
       {end>0&&<Button label="Stop" onPress={()=>setEnd(0)}/>}

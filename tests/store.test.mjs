@@ -152,3 +152,23 @@ test('benchmarks compare by exact distance and variation; lifting progression ne
   assert.equal(recommend(squat,[{...session,sets:[set,{...set,form:false}]}],'kg').kg,20);
   assert.equal(volume([set,set]),480);
 });
+
+test('all appearance options survive profile persistence and JSON restore',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  await store.put(profile);
+  for(const theme of ['midnight','stone','graphite']) {
+    const expected={...profile,data:{...profile.data,theme}};
+    await store.put(expected);
+    const snapshot=backupOf(await store.list());
+    db.close();
+    db=adapter(path);store=await openStore(db);
+    assert.deepEqual(await store.list(),[expected]);
+    await store.restore({format:'forge-mobile',version:1,records:[profile]});
+    assert.deepEqual(await store.list(),[profile]);
+    await store.restore(snapshot);
+    assert.deepEqual(await store.list(),[expected]);
+  }
+  await assert.rejects(store.put({...profile,data:{...profile.data,theme:'unknown'}}));
+  db.close();
+});

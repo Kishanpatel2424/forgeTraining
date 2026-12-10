@@ -9,7 +9,8 @@ import * as Sharing from 'expo-sharing';
 import {backupOf,id,openStore,validateBackup} from './store.mjs';
 import {defaults,today} from './training.mjs';
 import {workoutCsv} from './transfer.mjs';
-import {Body,Button,Card,Hero,Row,Title,color,styles} from './ui.jsx';
+import {Body,Button,Card,Choice,Hero,Row,ThemeContext,Title,getTheme} from './ui.jsx';
+import {themeChoices,themeId} from './themes.mjs';
 import Benchmarks from './Benchmarks.jsx';
 import {Plan,Preferences} from './Plan.jsx';
 import Workout from './Workout.jsx';
@@ -46,6 +47,9 @@ function TrainingApp() {
 
   const profileRecord=records.find(r=>r.kind==='profile');
   const profile=profileRecord?.data||defaults;
+  const {theme,...trainingPreferences}=profile;
+  const appearance=getTheme(theme);
+  const {color,styles}=appearance;
   const workouts=records.filter(r=>r.kind==='workout');
   const benchmarks=records.filter(r=>r.kind==='benchmark');
   const measurements=records.filter(r=>r.kind==='measurement');
@@ -58,7 +62,7 @@ function TrainingApp() {
   };
   const put=record=>queue(async ()=>{
     try {
-      await database.put(record);
+      await database.put(typeof record==='function'?await record():record);
       setRecords(await database.list());
       setNotice('Saved on this device.');
       return true;
@@ -67,8 +71,14 @@ function TrainingApp() {
       return false;
     }
   });
+  function updateProfile(changes) {
+    return put(async ()=>{
+      const saved=(await database.list()).find(record=>record.kind==='profile');
+      return {kind:'profile',id:'local',day:today(),data:{...saved?.data,...changes}};
+    });
+  }
   async function saveProfile(data) {
-    if(await put({kind:'profile',id:'local',day:today(),data})&&!profileRecord)change('benchmark');
+    if(await updateProfile(data)&&!profileRecord)change('benchmark');
   }
   async function startWorkout(plan) {
     if(starting.current)return;
@@ -118,7 +128,7 @@ function TrainingApp() {
 
   let screen;
   if(!database)screen=<Hero title="Forge Training">{failure?<><Body>{failure}</Body>
-    <Button label="Retry database" onPress={()=>{setFailure('');retry(attempt=>attempt+1);}}/></>:<ActivityIndicator color={color.lime}/>}</Hero>;
+    <Button label="Retry database" onPress={()=>{setFailure('');retry(attempt=>attempt+1);}}/></>:<ActivityIndicator color={color.accent}/>}</Hero>;
   else if(page==='benchmark')screen=<Benchmarks records={benchmarks} put={put} onDone={()=>change('plan')}/>;
   else if(page==='log')screen=<Workout workouts={workouts} selected={selected} setSelected={setSelected} onNew={startWorkout} profile={profile} put={put}/>;
   else if(page==='progress')screen=<Progress workouts={workouts} profile={profile} onBench={()=>change('benchmark')}/>;
@@ -126,13 +136,17 @@ function TrainingApp() {
     <Row><Button label="Settings" selected={more==='settings'} onPress={()=>setMore('settings')}/><Button label="Research & nutrition" selected={more==='learn'} onPress={()=>setMore('learn')}/></Row>
     {more==='learn'?<Learn profile={profile} measurements={measurements} put={put}/>:<>
       <Hero title="Settings & backup"><Body muted>Core features work offline. Workouts and measurements are saved on this device.</Body></Hero>
+      {profileRecord&&<Card><Choice label="Appearance" values={themeChoices} value={themeId(theme)}
+        onChange={next=>{
+          updateProfile({theme:next});
+        }}/></Card>}
       <Card><Title>Backup and restore</Title>
         <Body>Uninstalling Forge or losing this phone can erase its local database. Save a JSON backup somewhere you can access again. CSV is for workout spreadsheets.</Body>
         <Row><Button primary disabled={transferring} label="Export JSON backup" onPress={()=>share('json')}/>
           <Button disabled={transferring} label="Export workout CSV" onPress={()=>share('csv')}/>
           <Button disabled={transferring} label="Restore JSON" onPress={pickBackup}/></Row>
       </Card>
-      <Preferences key={JSON.stringify(profile)} profile={profile} onSave={saveProfile}/>
+      <Preferences key={JSON.stringify(trainingPreferences)} profile={trainingPreferences} onSave={saveProfile}/>
     </>}
   </>;
   else if(!profileRecord)screen=<><Hero title="Build your training week"><Body muted>Set your preferences, then log any baseline tests you are ready for.</Body>
@@ -140,19 +154,19 @@ function TrainingApp() {
     <Preferences profile={profile} onSave={saveProfile}/></>;
   else screen=<Plan profile={profile} plans={plans} workouts={workouts} put={put} onStart={startWorkout} onBench={()=>change('benchmark')}/>;
 
-  return <SafeAreaView style={styles.root}>
-    <StatusBar barStyle="light-content" backgroundColor={color.bg}/>
+  return <ThemeContext.Provider value={appearance}><SafeAreaView style={styles.root}>
+    <StatusBar barStyle={color.statusBar} backgroundColor={color.bg}/>
     <ScrollView key={page+'-'+(page==='log'?(selected||'history'):page==='more'?more:'')} style={styles.root}
       contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {screen}
     </ScrollView>
     {!!notice&&<View accessible accessibilityLiveRegion="polite" style={{paddingHorizontal:16,paddingVertical:6}}>
-      <Text style={{color:color.lime}}>{notice}</Text>
+      <Text style={{color:color.accent}}>{notice}</Text>
     </View>}
     {database&&<View accessibilityRole="tablist" style={styles.nav}>{tabs.map(([key,label])=><Pressable key={key} onPress={()=>change(key)}
-      accessibilityRole="tab" accessibilityState={{selected:page===key}} style={[styles.tab,page===key&&{borderColor:color.lime}]}>
-      <Text style={{color:page===key?color.lime:color.muted,fontWeight:'750',textAlign:'center'}}>{label}</Text>
+      accessibilityRole="tab" accessibilityState={{selected:page===key}} style={[styles.tab,page===key&&{borderColor:color.accent}]}>
+      <Text style={{color:page===key?color.accent:color.muted,fontWeight:'750',textAlign:'center'}}>{label}</Text>
     </Pressable>)}</View>}
-  </SafeAreaView>;
+  </SafeAreaView></ThemeContext.Provider>;
 }
 export default function App(){return <SafeAreaProvider><TrainingApp/></SafeAreaProvider>;}

@@ -3,6 +3,55 @@ Local first Free training app to achive goals at your own pase
 
 Forge is a native React Native app for Android and iOS. It uses Expo SDK 54 and a persistent SQLite database. After you install a standalone build, the plan, benchmarks, workout log, charts, and nutrition calculator work without a network connection or an app account. The linked research pages require internet access.
 
+## App preview
+
+These illustrations show the current mobile app’s screens with sample data. The GIFs are walkthroughs assembled from the illustrations.
+
+| Weekly plan | Fitness baseline |
+| --- | --- |
+| <img src="doc/media/training-week.png" width="280" alt="Training week with scheduled days, goblet squats, and a conditioning block"> | <img src="doc/media/fitness-baseline.png" width="280" alt="One-mile run benchmark entry with outdoor variation and a time of 8 minutes 35 seconds"> |
+
+| Workout log | Progress |
+| --- | --- |
+| <img src="doc/media/workout-log.png" width="280" alt="Workout logger with goblet squat weight, reps, and reps in reserve"> | <img src="doc/media/training-progress.png" width="280" alt="Goblet squat progress showing more reps at the same weight"> |
+
+### Walkthrough GIFs
+
+| Set preferences and record a baseline | Log a set and view progress |
+| --- | --- |
+| <img src="doc/media/setup-and-baseline.gif" width="280" alt="Walkthrough showing training preferences, a one-mile baseline, and the weekly plan"> | <img src="doc/media/log-and-progress.gif" width="280" alt="Walkthrough showing set entry, a saved workout, and progress at a fixed weight"> |
+
+### Current workout flow
+
+```mermaid
+flowchart TD
+    Setup["Set training preferences"] --> Plan["Review weekly plan"]
+    Setup --> Baseline["Record fitness baseline"]
+    Baseline --> Plan
+    Plan --> Log["Start workout"]
+    Log --> Save["Save sets to SQLite"]
+    Save --> Finish["Finish workout"]
+    Finish --> Progress["Review progress"]
+    Progress --> Plan
+```
+
+### Planned schedule approval flow
+
+```mermaid
+flowchart TD
+    Enter["Type schedule"] --> Preview["Preview interpreted week"]
+    Preview --> Check{"Anything unclear?"}
+    Check -->|Yes| Edit["Clarify or edit"]
+    Edit --> Preview
+    Check -->|No| Scope{"Save scope"}
+    Scope --> Recurring["Recurring schedule"]
+    Scope --> Once["This week only"]
+    Recurring --> Approve["Approve and save"]
+    Once --> Approve
+```
+
+[Typed schedule implementation plan](doc/plans/02-typed-schedule.md)
+
 ## App brief and future programs
 
 - [App brief](doc/APP-BRIEF.md)

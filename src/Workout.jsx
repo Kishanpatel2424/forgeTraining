@@ -1,0 +1,154 @@
+import React,{useEffect,useState} from 'react';
+import {Alert,Text} from 'react-native';
+import {Body,Button,Card,Choice,Hero,Input,Row,Title,styles} from './ui.jsx';
+import {toDisplay,toKg,round} from './training.mjs';
+
+const blank=(name,weight='')=>({name:name||'',variation:'',weight,reps:'',rir:'',seconds:'',distance:'',rounds:'',intervals:'',notes:'',form:false});
+const numeric=x=>String(x).trim()===''?null:Number(String(x).replace(',','.'));
+
+function Timer({conditioning}) {
+  const [end,setEnd]=useState(0);
+  const [now,setNow]=useState(Date.now());
+  useEffect(()=>{
+    if(!end)return;
+    const timer=setInterval(()=>setNow(Date.now()),250);
+    return ()=>clearInterval(timer);
+  },[end]);
+  const left=Math.max(0,Math.ceil((end-now)/1000));
+  const start=seconds=>{const current=Date.now();setNow(current);setEnd(current+seconds*1000);};
+  return <Card><Title>Timer</Title>
+    <Text style={styles.emphasis}>{end?(left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Time complete'):'Ready'}</Text>
+    <Row><Button label="Rest 60s" onPress={()=>start(60)}/><Button label="Rest 90s" onPress={()=>start(90)}/>
+      {conditioning&&<Button label={conditioning.minutes+' min'} onPress={()=>start(conditioning.minutes*60)}/>}
+      {end>0&&<Button label="Stop" onPress={()=>setEnd(0)}/>}
+    </Row>
+  </Card>;
+}
+
+function Editor({record,profile,put}) {
+  const data=record.data;
+  const first=data.targets?.[0];
+  const loadFor=name=>toDisplay(data.prescription?.find(move=>move.name===name)?.kg,profile.unit);
+  const [form,setForm]=useState(()=>blank(first,loadFor(first)));
+  const [entry,setEntry]=useState(null);
+  const [mode,setMode]=useState(first&&first===data.conditioning?.title?'Conditioning':'Strength');
+  const [details,setDetails]=useState(false);
+  const [title,setTitle]=useState(data.title);
+  const [day,setDay]=useState(record.day);
+  const [fatigue,setFatigue]=useState(data.fatigue);
+  const [notes,setNotes]=useState(data.notes);
+  const [busy,setBusy]=useState(false);
+  const field=(key,x)=>setForm(old=>({...old,[key]:x}));
+  const target=data.prescription?.find(move=>move.name===form.name);
+  const distanceUnit=profile.unit==='kg'?1000:1609.344;
+  function useSet(set,index) {
+    setForm({...set,weight:toDisplay(set.kg,profile.unit),distance:set.distance==null?'':Number((set.distance/distanceUnit).toFixed(5))});
+    setMode(set.reps==null?'Conditioning':'Strength');
+    setDetails(!!(set.notes||set.variation));
+    setEntry(index);
+  }
+  async function commit(next,completion=false) {
+    if(busy)return false;
+    setBusy(true);
+    try {
+      return await put({...record,day,data:{...next,title:title.trim(),fatigue,notes,status:completion?'complete':data.status}});
+    } finally {setBusy(false);}
+  }
+  async function log() {
+    const old=entry==null?null:data.sets[entry];
+    const load=numeric(form.weight), distance=numeric(form.distance);
+    const set={
+      name:form.name.trim(),variation:form.variation.trim(),notes:form.notes,form:form.form,
+      kg:mode!=='Strength'||load===null?null:old&&load===toDisplay(old.kg,profile.unit)?old.kg:toKg(load,profile.unit),
+      reps:mode==='Strength'?numeric(form.reps):null,rir:mode==='Strength'?numeric(form.rir):null,
+      seconds:mode==='Conditioning'?numeric(form.seconds):null,
+      distance:mode==='Conditioning'&&distance!==null?
+        old?.distance!=null&&distance===Number((old.distance/distanceUnit).toFixed(5))?old.distance:distance*distanceUnit:null,
+      rounds:mode==='Conditioning'?numeric(form.rounds):null,intervals:mode==='Conditioning'?numeric(form.intervals):null
+    };
+    if(!set.name||!(set.reps>0||set.seconds>0||set.distance>0||set.rounds>0||set.intervals>0)||
+      (set.reps!==null&&(!Number.isInteger(set.reps)||set.reps>999))||
+      (set.rir!==null&&(!Number.isInteger(set.rir)||set.rir<0||set.rir>20))||
+      (set.intervals!==null&&!Number.isInteger(set.intervals))) {
+      Alert.alert('Check the entry','Enter an exercise and valid reps, time, distance, rounds, or intervals.');
+      return;
+    }
+    const sets=[...data.sets];
+    if(entry==null)sets.push(set);else sets[entry]=set;
+    if(await commit({...data,sets})){
+      setEntry(null);
+      setForm(oldForm=>({...oldForm,reps:'',rir:'',form:false,notes:'',seconds:'',distance:'',rounds:'',intervals:''}));
+    }
+  }
+  function finish() {
+    if(!data.sets.length){Alert.alert('Log at least one set or conditioning result first');return;}
+    if(!form.reps&&!form.seconds&&!form.distance&&!form.rounds&&!form.intervals){commit(data,true);return;}
+    Alert.alert('Finish with saved entries?','The entry currently in the form has not been saved.',[
+      {text:'Keep logging',style:'cancel'},{text:'Finish workout',onPress:()=>commit(data,true)}
+    ]);
+  }
+  return <>
+    <Card>
+      <Title>{data.status==='active'?'Workout in progress':'Edit saved workout'}</Title>
+      <Input label="Workout name" value={title} onChange={setTitle}/>
+      <Input label="Date (YYYY-MM-DD)" value={day} onChange={setDay} maxLength={10}/>
+      <Choice label="Overall fatigue" values={['Low','Normal','High']} value={fatigue} onChange={setFatigue}/>
+      <Input label="Workout notes" value={notes} onChange={setNotes} maxLength={500}/>
+      <Button label="Save workout details" disabled={busy} onPress={()=>commit(data)}/>
+    </Card>
+    {data.status==='active'&&<Timer conditioning={data.conditioning}/>}
+    {data.conditioning&&<Card><Title>{data.conditioning.title}</Title><Body>{data.conditioning.text}</Body></Card>}
+    <Card>
+      <Title>{entry===null?'Log an entry':'Edit entry '+(entry+1)}</Title>
+      <Choice label="Entry type" values={['Strength','Conditioning']} value={mode} onChange={setMode}/>
+      {data.targets?.length>0&&<Choice label="Planned exercises" values={[...new Set(data.targets)]} value={form.name} onChange={name=>{
+        setMode(name===data.conditioning?.title?'Conditioning':'Strength');
+        setForm(blank(name,loadFor(name)));
+        setEntry(null);
+      }}/>}
+      {target&&<Body muted>{data.sets.filter(s=>s.name===target.name&&s.reps>0).length} / {target.sets} sets logged · {target.min}–{target.max} reps · {target.rest}s rest · {target.target} RIR</Body>}
+      <Input label="Exercise" value={form.name} onChange={x=>field('name',x)}/>
+      {mode==='Strength'?<>
+        <Input label={'Load ('+profile.unit+') · leave blank for bodyweight'} value={form.weight} numeric onChange={x=>field('weight',x)}/>
+        <Input label="Reps" value={form.reps} numeric onChange={x=>field('reps',x)}/>
+        <Input label="Reps in reserve (optional)" value={form.rir} numeric onChange={x=>field('rir',x)}/>
+        <Button label="Good form" selected={form.form} onPress={()=>field('form',!form.form)}/>
+      </>:<>
+        <Input label="Time (seconds)" value={form.seconds} numeric onChange={x=>field('seconds',x)}/>
+        <Input label={'Distance ('+(profile.unit==='kg'?'km':'mi')+')'} value={form.distance} numeric onChange={x=>field('distance',x)}/>
+        <Input label="Rounds" value={form.rounds} numeric onChange={x=>field('rounds',x)}/>
+        <Input label="Intervals completed" value={form.intervals} numeric onChange={x=>field('intervals',x)}/>
+      </>}
+      <Button label={details?'Hide variation and notes':'Add variation or notes'} onPress={()=>setDetails(!details)}/>
+      {details&&<>
+        <Input label="Movement variation" value={form.variation} onChange={x=>field('variation',x)}/>
+        <Input label="Entry notes" value={form.notes} onChange={x=>field('notes',x)} maxLength={500}/>
+      </>}
+      <Button primary disabled={busy} label={entry===null?'Save entry':'Save edited entry'} onPress={log}/>
+    </Card>
+    <Card>
+      <Title>Saved entries · {data.sets.length}</Title>
+      {data.sets.map((s,index)=><Row key={index}>
+        <Body>{s.name}{s.variation?' · '+s.variation:''}{s.reps!=null?' · '+s.reps+' reps':''}
+          {s.kg!=null?' · '+toDisplay(s.kg,profile.unit)+' '+profile.unit:''}{s.seconds!=null?' · '+s.seconds+' s':''}
+          {s.distance!=null?' · '+round(s.distance)+' m':''}{s.rounds!=null?' · '+s.rounds+' rounds':''}
+          {s.intervals!=null?' · '+s.intervals+' intervals':''}</Body>
+        <Button label={'Edit '+(index+1)} disabled={busy} onPress={()=>useSet(s,index)}/>
+      </Row>)}
+      {data.status==='active'&&<Button primary label="Finish workout" disabled={busy} onPress={finish}/>}
+    </Card>
+  </>;
+}
+export default function Workout({workouts,selected,setSelected,onNew,profile,put}) {
+  const open=workouts.find(r=>r.id===selected);
+  return <>
+    <Hero title="Workout log"><Body muted>Each saved entry is written to SQLite immediately.</Body></Hero>
+    {open?<><Button label="Back to workout history" onPress={()=>setSelected(null)}/><Editor key={open.id} record={open} profile={profile} put={put}/></>:
+      <Card><Title>Workout history</Title><Button primary label="New workout" onPress={()=>onNew(null)}/>
+        {!workouts.length&&<Body muted>Saved sessions will appear here.</Body>}
+        {workouts.map(r=><Row key={r.id}><Body>{r.day} · {r.data.sets.length} entries</Body>
+          <Button label={(r.data.status==='active'?'Resume ':'Edit ')+r.data.title} onPress={()=>setSelected(r.id)}/>
+        </Row>)}
+      </Card>}
+  </>;
+}

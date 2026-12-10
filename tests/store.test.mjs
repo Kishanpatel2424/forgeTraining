@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {backupOf,comparable,openStore,validateBackup} from '../src/store.mjs';
+import {backupOf,benchmarkTypes,comparable,openStore,validateBackup} from '../src/store.mjs';
 import {defaults,recommend,volume,week} from '../src/training.mjs';
 import {workoutCsv} from '../src/transfer.mjs';
 
@@ -13,7 +13,7 @@ function adapter(file) {
   const db={
     close:()=>sqlite.close(),
     execAsync:async sql=>sqlite.exec(sql),
-    getFirstAsync:async sql=>sqlite.prepare(sql).get(),
+    getFirstAsync:async (sql,args=[])=>sqlite.prepare(sql).get(...args),
     getAllAsync:async sql=>sqlite.prepare(sql).all(),
     runAsync:async (sql,args)=>sqlite.prepare(sql).run(...args),
     async withExclusiveTransactionAsync(fn) {
@@ -53,20 +53,73 @@ test('benchmarks, workout entries, profile, plan and measurements persist withou
   assert.equal(rows.length,5);
   assert.equal(rows.find(r=>r.id==='w1').data.sets.length,2);
   assert.equal(rows.find(r=>r.id==='w1').data.status,'complete');
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,2);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,3);
   db.close();
 });
-test('version-one data survives the version-two index migration',async t=>{
+test('version-two databases upgrade without losing workouts or any benchmark type',async t=>{
   const path=fixture(t);
-  let db=adapter(path),store=await openStore(db);
-  await store.put(benchmark);
-  await db.execAsync('DROP INDEX records_kind_day; PRAGMA user_version=1;');
+  let db=adapter(path);
+  await db.execAsync(`CREATE TABLE records (
+    kind TEXT NOT NULL CHECK (kind IN ('profile','benchmark','plan','workout','measurement')),
+    id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    payload TEXT NOT NULL CHECK (json_valid(payload)),
+    PRIMARY KEY (kind, id)
+  );
+  CREATE INDEX records_kind_day ON records(kind, day DESC, id DESC);
+  PRAGMA user_version=2;`);
+  const benchmarks=Object.entries(benchmarkTypes).map(([type,info])=>({
+    ...benchmark,id:type,data:{type,distance:info.distance,variation:info.variations[0],result:8,notes:''},
+  }));
+  for(const r of [workout,...benchmarks])await db.runAsync('INSERT INTO records VALUES (?,?,?,?)',
+    [r.kind,r.id,r.day,JSON.stringify(r.data)]);
   db.close();
-  db=adapter(path);store=await openStore(db);
-  assert.deepEqual(await store.list(),[benchmark]);
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,2);
+  db=adapter(path);
+  let store=await openStore(db);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,3);
+  for(const record of [workout,...benchmarks])assert.deepEqual((await store.list()).find(r=>r.id===record.id),record);
+  await store.put(schedule);
+  await store.put(override);
+  const records=await store.list();
+  db.close();
+  db=adapter(path);
+  store=await openStore(db);
+  assert.deepEqual(await store.list(),records);
   db.close();
 });
+
+const schedule={kind:'schedule',id:'local',day,data:{timeZone:'America/New_York',entries:[
+  {type:'training',weekday:0,startMinute:1080,minutes:45},
+]}};
+const override={kind:'schedule-override',id:'local:2026-12-07',day:'2026-12-07',data:{templateId:'local',entries:[
+  {type:'competition',weekday:5,startMinute:null,minutes:null},
+]}};
+
+test('schedule backups round-trip, while orphan overrides and malformed inputs are rejected',async t=>{
+  const db=adapter(fixture(t));
+  t.after(()=>db.close());
+  const store=await openStore(db);
+  await assert.rejects(store.put(override),/recurring schedule first/);
+  await store.restore({format:'forge-mobile',version:1,records:[workout,benchmark]});
+  await store.put(schedule);
+  await store.put(override);
+  const records=await store.list();
+  const exported=JSON.parse(JSON.stringify(backupOf(records)));
+  assert.equal(exported.version,2);
+  await assert.rejects(store.restore({...exported,records:[override]}));
+  assert.equal(validateBackup({...exported,version:1}),false);
+  await assert.rejects(store.put({...schedule,data:{...schedule.data,timeZone:'Invalid/Zone'}}));
+  await assert.rejects(store.put({...override,id:'local:2026-12-08',day:'2026-12-08'}));
+  await assert.rejects(store.put({...schedule,data:{...schedule.data,entries:[
+    {type:'training',weekday:0,startMinute:1430,minutes:45},
+  ]}}));
+  assert.deepEqual(await store.list(),records);
+  await store.restore({format:'forge-mobile',version:1,records:[]});
+  await store.restore(exported);
+  assert.deepEqual(await store.list(),records);
+  assert.equal(workoutCsv(records,'kg'),workoutCsv([workout],'kg'));
+});
+
 test('JSON round trip, invalid restore and interrupted restore preserve the correct records',async t=>{
   const db=adapter(fixture(t));
   const store=await openStore(db);

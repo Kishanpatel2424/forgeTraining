@@ -1,5 +1,9 @@
+import {isCalendarDate as date, validEntries, validTimeZone} from './calendar.mjs';
+
 // The schema only changes inside versioned migrations. Opening an existing
 // database does not write or seed any data.
+const originalKinds = ['profile','benchmark','plan','workout','measurement'];
+const kinds = [...originalKinds,'schedule','schedule-override'];
 const migrations = [
   `CREATE TABLE records (
     kind TEXT NOT NULL CHECK (kind IN ('profile','benchmark','plan','workout','measurement')),
@@ -9,14 +13,22 @@ const migrations = [
     PRIMARY KEY (kind, id)
   );`,
   `CREATE INDEX records_kind_day ON records(kind, day DESC, id DESC);`,
+  `ALTER TABLE records RENAME TO records_previous;
+    CREATE TABLE records (
+      kind TEXT NOT NULL CHECK (kind IN (${kinds.map(kind=>"'"+kind+"'").join(',')})),
+      id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      payload TEXT NOT NULL CHECK (json_valid(payload)),
+      PRIMARY KEY (kind, id)
+    );
+    INSERT INTO records(kind,id,day,payload)
+      SELECT kind,id,day,payload FROM records_previous;
+    DROP TABLE records_previous;
+    CREATE INDEX records_kind_day ON records(kind, day DESC, id DESC);`,
 ];
 const insert = `INSERT INTO records(kind,id,day,payload) VALUES (?,?,?,?)
   ON CONFLICT(kind,id) DO UPDATE SET day=excluded.day,payload=excluded.payload`;
 const query = 'SELECT kind,id,day,payload FROM records ORDER BY day DESC,id DESC';
-const kinds = ['profile','benchmark','plan','workout','measurement'];
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const date = x => typeof x === 'string' && datePattern.test(x) &&
-  Number.isFinite(Date.parse(x)) && new Date(x).toISOString().slice(0,10) === x;
 const string = (x, max=500) => typeof x === 'string' && x.length <= max;
 const number = (x,min=0,max=1e8) => typeof x === 'number' && Number.isFinite(x) && x >= min && x <= max;
 const optional = x => x === null || number(x);
@@ -37,9 +49,12 @@ const setIsValid = s => s && named(s.name) && string(s.variation,100) && string(
   (s.reps > 0 || s.seconds > 0 || s.distance > 0 || s.rounds > 0 || s.intervals > 0);
 const conditionIsValid = c => c == null || named(c.title) && named(c.text,400) && integer(c.minutes,1,90);
 function validRecord(r) {
-  if (!r || !kinds.includes(r.kind) || !named(r.id) || !date(r.day) || !r.data || typeof r.data !== 'object') return false;
+  if (!r || !kinds.includes(r.kind) || !named(r.id,112) || !date(r.day) || !r.data || typeof r.data !== 'object') return false;
   const v = r.data;
   switch (r.kind) {
+    case 'schedule': return named(r.id) && validTimeZone(v.timeZone) && validEntries(v.entries);
+    case 'schedule-override': return named(v.templateId) && r.id === v.templateId+':'+r.day &&
+      new Date(r.day+'T00:00:00.000Z').getUTCDay() === 1 && validEntries(v.entries);
     case 'profile': return r.id === 'local' && oneOf(v.experience,['New','Intermediate','Experienced']) &&
       oneOf(v.goal,['Muscle gain','Max strength','Conditioning','Muscle + strength']) && Array.isArray(v.equipment) &&
       v.equipment.every(x=>oneOf(x,['Dumbbells','Barbell','Bands','Run space'])) && integer(v.days,2,5) &&
@@ -61,10 +76,13 @@ function validRecord(r) {
   }
 }
 export function validateBackup(backup) {
-  if (!backup || backup.format !== 'forge-mobile' || backup.version !== 1 || !Array.isArray(backup.records) ||
+  if (!backup || backup.format !== 'forge-mobile' || ![1,2].includes(backup.version) || !Array.isArray(backup.records) ||
       backup.records.length > 25000 || !backup.records.every(validRecord)) return false;
   const keys = backup.records.map(record=>JSON.stringify([record.kind,record.id]));
-  return new Set(keys).size === keys.length;
+  const templates = new Set(backup.records.filter(r=>r.kind==='schedule').map(r=>r.id));
+  return new Set(keys).size === keys.length && backup.records.every(record=>
+    (backup.version!==1 || originalKinds.includes(record.kind)) &&
+    (record.kind!=='schedule-override' || templates.has(record.data.templateId)));
 }
 const write = (db,r) => db.runAsync(insert,[r.kind,r.id,r.day,JSON.stringify(r.data)]);
 
@@ -86,7 +104,15 @@ export async function openStore(db) {
     },
     async put(record) {
       if (!validRecord(record)) throw new Error('Check the values in this entry.');
-      await write(db,record);
+      if (record.kind!=='schedule-override') {
+        await write(db,record);
+        return;
+      }
+      await db.withExclusiveTransactionAsync(async tx=>{
+        if (!await tx.getFirstAsync('SELECT 1 FROM records WHERE kind=? AND id=?',
+          ['schedule',record.data.templateId])) throw new Error('Save the recurring schedule first.');
+        await write(tx,record);
+      });
     },
     async restore(backup) {
       if (!validateBackup(backup)) throw new Error('Choose a valid Forge mobile JSON backup.');
@@ -97,5 +123,5 @@ export async function openStore(db) {
     },
   };
 }
-export const backupOf = records => ({format:'forge-mobile',version:1,records});
+export const backupOf = records => ({format:'forge-mobile',version:2,records});
 export const comparable = (a,b) => a.type===b.type && a.distance===b.distance && a.variation===b.variation;

@@ -1,3 +1,4 @@
+import {validWorkoutTimer} from './workout-timer.mjs';
 import {isCalendarDate as date, validEntries, validTimeZone} from './calendar.mjs';
 
 // The schema only changes inside versioned migrations. Opening an existing
@@ -69,6 +70,7 @@ function validRecord(r) {
     case 'workout': return named(v.title) && oneOf(v.fatigue,['Low','Normal','High']) && string(v.notes) &&
       oneOf(v.status,['active','complete']) && Array.isArray(v.sets) && v.sets.length <= 300 && v.sets.every(setIsValid) &&
       (v.status==='active'||v.sets.length>0) && conditionIsValid(v.conditioning) &&
+      (v.timer==null||v.status==='active'&&validWorkoutTimer(v.timer)) &&
       (v.targets===undefined||Array.isArray(v.targets)&&v.targets.every(x=>named(x))) &&
       (v.prescription===undefined||Array.isArray(v.prescription)&&v.prescription.length<=20&&v.prescription.every(m=>
         m&&named(m.name)&&integer(m.sets,1,12)&&integer(m.min,1,100)&&integer(m.max,m.min,100)&&

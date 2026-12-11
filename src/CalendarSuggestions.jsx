@@ -3,11 +3,11 @@ import {Body,Button,Card,Choice,Row,Title} from './ui.jsx';
 import {resolveWeek,weekStartAt} from './calendar.mjs';
 import {allocateWeek,shiftCalendarDay} from './session-allocation.mjs';
 import {clockText,eventLabels} from './schedule-input.mjs';
-import {dayNames,recommend} from './training.mjs';
+import {dayNames,recommend,today} from './training.mjs';
 
 const weeks=[['current','This week'],['next','Next week']];
 
-export default function CalendarSuggestions({profile,template,overrides,workouts,onStart}) {
+export default function CalendarSuggestions({profile,template,overrides,workouts,cricketRole,bowlingSessions,onStart}) {
   const [selection,setSelection]=useState('current');
   const start=weekStartAt(new Date(),template.data.timeZone);
   const shown=selection==='next'?shiftCalendarDay(start,7):start;
@@ -16,7 +16,7 @@ export default function CalendarSuggestions({profile,template,overrides,workouts
   const recent=workouts.filter(row=>row.data.status==='complete')
     .map(row=>({...row.data,id:row.id,date:row.day}))
     .sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
-  const slots=allocateWeek({profile,calendar,nextCalendar,highFatigue:recent[0]?.fatigue==='High'});
+  const slots=allocateWeek({profile,calendar,nextCalendar,cricketRole,bowlingSessions,asOf:today(),highFatigue:recent[0]?.fatigue==='High'});
   return <Card>
     <Title>Calendar suggestions</Title>
     <Choice label="Approved calendar" values={weeks} value={selection} onChange={setSelection}/>

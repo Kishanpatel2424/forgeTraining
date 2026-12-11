@@ -1,7 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Pressable,ScrollView,Text,View} from 'react-native';
-import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
-import {StatusBar} from 'react-native';
+import {ActivityIndicator,Alert} from 'react-native';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {openDatabaseAsync} from 'expo-sqlite';
 import * as DocumentPicker from 'expo-document-picker';
 import {File,Paths} from 'expo-file-system';
@@ -9,7 +8,9 @@ import * as Sharing from 'expo-sharing';
 import {backupOf,id,openStore,validateBackup} from './store.mjs';
 import {defaults,today} from './training.mjs';
 import {workoutCsv} from './transfer.mjs';
-import {Body,Button,Card,Choice,Hero,Row,ThemeContext,Title,getTheme} from './ui.jsx';
+import {Body,Button,Card,Choice,Hero,Row,Title} from './ui.jsx';
+import {ThemeProvider,getTheme} from './styles/theme-context.jsx';
+import AppShell from './components/AppShell.jsx';
 import {themeChoices,themeId} from './themes.mjs';
 import Benchmarks from './Benchmarks.jsx';
 import {Plan,Preferences} from './Plan.jsx';
@@ -50,8 +51,7 @@ function TrainingApp() {
   const profileRecord=records.find(r=>r.kind==='profile');
   const profile=profileRecord?.data||defaults;
   const {theme,...trainingPreferences}=profile;
-  const appearance=getTheme(theme);
-  const {color,styles}=appearance;
+  const {color}=getTheme(theme);
   const workouts=records.filter(r=>r.kind==='workout');
   const benchmarks=records.filter(r=>r.kind==='benchmark');
   const measurements=records.filter(r=>r.kind==='measurement');
@@ -176,19 +176,11 @@ function TrainingApp() {
     <><Button label="Edit schedule" onPress={openSchedule}/>
       <Plan profile={profile} plans={plans} workouts={workouts} put={put} onStart={startWorkout} onBench={()=>change('benchmark')}/></>;
 
-  return <ThemeContext.Provider value={appearance}><SafeAreaView style={styles.root}>
-    <StatusBar barStyle={color.statusBar} backgroundColor={color.bg}/>
-    <ScrollView key={(scheduleSnapshot?'schedule':page)+'-'+(page==='log'?(selected||'history'):page==='more'?more:'')} style={styles.root}
-      contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  const screenKey=(scheduleSnapshot?'schedule':page)+'-'+(page==='log'?(selected||'history'):page==='more'?more:'');
+  return <ThemeProvider theme={theme}>
+    <AppShell screenKey={screenKey} notice={notice} tabs={database?tabs:[]} activeTab={page} onTab={change}>
       {screen}
-    </ScrollView>
-    {!!notice&&<View accessible accessibilityLiveRegion="polite" style={{paddingHorizontal:16,paddingVertical:6}}>
-      <Text style={{color:color.accent}}>{notice}</Text>
-    </View>}
-    {database&&<View accessibilityRole="tablist" style={styles.nav}>{tabs.map(([key,label])=><Pressable key={key} onPress={()=>change(key)}
-      accessibilityRole="tab" accessibilityState={{selected:page===key}} style={[styles.tab,page===key&&{borderColor:color.accent}]}>
-      <Text style={{color:page===key?color.accent:color.muted,fontWeight:'750',textAlign:'center'}}>{label}</Text>
-    </Pressable>)}</View>}
-  </SafeAreaView></ThemeContext.Provider>;
+    </AppShell>
+  </ThemeProvider>;
 }
 export default function App(){return <SafeAreaProvider><TrainingApp/></SafeAreaProvider>;}

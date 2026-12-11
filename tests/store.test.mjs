@@ -53,7 +53,7 @@ test('benchmarks, workout entries, profile, plan and measurements persist withou
   assert.equal(rows.length,5);
   assert.equal(rows.find(r=>r.id==='w1').data.sets.length,2);
   assert.equal(rows.find(r=>r.id==='w1').data.status,'complete');
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,5);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,6);
   db.close();
 });
 test('version-two databases upgrade without losing workouts or any benchmark type',async t=>{
@@ -76,7 +76,7 @@ test('version-two databases upgrade without losing workouts or any benchmark typ
   db.close();
   db=adapter(path);
   let store=await openStore(db);
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,5);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,6);
   for(const record of [workout,...benchmarks])assert.deepEqual((await store.list()).find(r=>r.id===record.id),record);
   await store.put(schedule);
   await store.put(override);
@@ -261,6 +261,27 @@ test('CrossFit attempts reopen and survive JSON restore with the original baseli
   assert.equal(backup.version,4);
   await store.restore({format:'forge-mobile',version:2,records:[benchmark]});
   await store.restore(JSON.parse(JSON.stringify(backup)));
+  assert.deepEqual(await store.list(),expected);
+  db.close();
+});
+
+test('editing a lift program preserves logged prescriptions across reopen and restore',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  const {defaultLift,liftWorkout}=await import('../src/lift-program.mjs');
+  const initial={...defaultLift,movement:'clean',coached:true,kg:20};
+  await store.put({kind:'lift-program',id:'local',day,data:initial});
+  const linked={...workout,data:{...workout.data,liftProgram:liftWorkout(initial,20).liftProgram}};
+  await store.put(linked);
+  await store.put({kind:'lift-program',id:'local',day,data:{...initial,kg:22}});
+  const expected=await store.list();
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  assert.equal((await store.list()).find(row=>row.id===linked.id).data.liftProgram.sessionKg,20);
+  const backup=backupOf(expected);
+  assert.equal(backup.version,5);
+  await store.restore({format:'forge-mobile',version:2,records:[benchmark]});
+  await store.restore(backup);
   assert.deepEqual(await store.list(),expected);
   db.close();
 });

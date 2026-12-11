@@ -97,7 +97,7 @@ export function allocateWeek({profile,calendar,nextCalendar,highFatigue=false,cr
   const isProtected=slot=>slot.protectedDay||slot.bowlingRecovery;
   for(const slot of [...slots].sort((a,b)=>Number(!!isProtected(a))-Number(!!isProtected(b)))){
     if(!slot.window)continue;
-    if(used>=profile.days){slot.reason='Weekly training-day target already met.';continue;}
+    if(used>=profile.days){slot.weeklyLimit=true;slot.reason='Weekly training-day target already met.';continue;}
     const light=highFatigue||isProtected(slot);
     const template=templates[used%templates.length];
     const workout=light?recoveryWorkout(slot.budget,movement):fitWorkout(template,profile,slot.budget,movement);

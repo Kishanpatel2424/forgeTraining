@@ -1,3 +1,4 @@
+import {validBowlingSession,validCricketRole} from './cricket.mjs';
 import {scheduleIssue} from './schedule-input.mjs';
 import {isTheme} from './themes.mjs';
 import {validWorkoutTimer} from './workout-timer.mjs';
@@ -6,7 +7,20 @@ import {isCalendarDate as date, validEntries, validTimeZone, weekStart} from './
 // The schema only changes inside versioned migrations. Opening an existing
 // database does not write or seed any data.
 const originalKinds = ['profile','benchmark','plan','workout','measurement'];
-const kinds = [...originalKinds,'schedule','schedule-override'];
+const calendarKinds = [...originalKinds,'schedule','schedule-override'];
+const kinds = [...calendarKinds,'cricket-profile','bowling-session'];
+const extendKinds = allowed => `ALTER TABLE records RENAME TO records_previous;
+    CREATE TABLE records (
+      kind TEXT NOT NULL CHECK (kind IN (${allowed.map(kind=>"'"+kind+"'").join(',')})),
+      id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      payload TEXT NOT NULL CHECK (json_valid(payload)),
+      PRIMARY KEY (kind, id)
+    );
+    INSERT INTO records(kind,id,day,payload)
+      SELECT kind,id,day,payload FROM records_previous;
+    DROP TABLE records_previous;
+    CREATE INDEX records_kind_day ON records(kind, day DESC, id DESC);`;
 const migrations = [
   `CREATE TABLE records (
     kind TEXT NOT NULL CHECK (kind IN ('profile','benchmark','plan','workout','measurement')),
@@ -16,18 +30,8 @@ const migrations = [
     PRIMARY KEY (kind, id)
   );`,
   `CREATE INDEX records_kind_day ON records(kind, day DESC, id DESC);`,
-  `ALTER TABLE records RENAME TO records_previous;
-    CREATE TABLE records (
-      kind TEXT NOT NULL CHECK (kind IN (${kinds.map(kind=>"'"+kind+"'").join(',')})),
-      id TEXT NOT NULL,
-      day TEXT NOT NULL,
-      payload TEXT NOT NULL CHECK (json_valid(payload)),
-      PRIMARY KEY (kind, id)
-    );
-    INSERT INTO records(kind,id,day,payload)
-      SELECT kind,id,day,payload FROM records_previous;
-    DROP TABLE records_previous;
-    CREATE INDEX records_kind_day ON records(kind, day DESC, id DESC);`,
+  extendKinds(calendarKinds),
+  extendKinds(kinds),
 ];
 const insert = `INSERT INTO records(kind,id,day,payload) VALUES (?,?,?,?)
   ON CONFLICT(kind,id) DO UPDATE SET day=excluded.day,payload=excluded.payload`;
@@ -58,6 +62,8 @@ function validRecord(r) {
     case 'schedule': return named(r.id) && validTimeZone(v.timeZone) && validEntries(v.entries);
     case 'schedule-override': return named(v.templateId) && r.id === v.templateId+':'+r.day &&
       new Date(r.day+'T00:00:00.000Z').getUTCDay() === 1 && validEntries(v.entries);
+    case 'cricket-profile': return r.id==='local'&&validCricketRole(v.role);
+    case 'bowling-session': return validBowlingSession(v);
     case 'profile': return r.id === 'local' && oneOf(v.experience,['New','Intermediate','Experienced']) &&
       oneOf(v.goal,['Muscle gain','Max strength','Conditioning','Muscle + strength']) && Array.isArray(v.equipment) &&
       v.equipment.every(x=>oneOf(x,['Dumbbells','Barbell','Bands','Run space'])) && integer(v.days,2,5) &&
@@ -80,12 +86,12 @@ function validRecord(r) {
   }
 }
 export function validateBackup(backup) {
-  if (!backup || backup.format !== 'forge-mobile' || ![1,2].includes(backup.version) || !Array.isArray(backup.records) ||
+  if (!backup || backup.format !== 'forge-mobile' || ![1,2,3].includes(backup.version) || !Array.isArray(backup.records) ||
       backup.records.length > 25000 || !backup.records.every(validRecord)) return false;
   const keys = backup.records.map(record=>JSON.stringify([record.kind,record.id]));
   const templates = new Set(backup.records.filter(r=>r.kind==='schedule').map(r=>r.id));
   return new Set(keys).size === keys.length && backup.records.every(record=>
-    (backup.version!==1 || originalKinds.includes(record.kind)) &&
+    (backup.version===3 || (backup.version===2?calendarKinds:originalKinds).includes(record.kind)) &&
     (record.kind!=='schedule-override' || templates.has(record.data.templateId)));
 }
 const write = (db,r) => db.runAsync(insert,[r.kind,r.id,r.day,JSON.stringify(r.data)]);
@@ -152,5 +158,5 @@ export async function openStore(db) {
     },
   };
 }
-export const backupOf = records => ({format:'forge-mobile',version:2,records});
+export const backupOf = records => ({format:'forge-mobile',version:records.some(record=>!calendarKinds.includes(record.kind))?3:2,records});
 export const comparable = (a,b) => a.type===b.type && a.distance===b.distance && a.variation===b.variation;

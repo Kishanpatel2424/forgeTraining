@@ -53,7 +53,7 @@ test('benchmarks, workout entries, profile, plan and measurements persist withou
   assert.equal(rows.length,5);
   assert.equal(rows.find(r=>r.id==='w1').data.sets.length,2);
   assert.equal(rows.find(r=>r.id==='w1').data.status,'complete');
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,3);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,4);
   db.close();
 });
 test('version-two databases upgrade without losing workouts or any benchmark type',async t=>{
@@ -76,7 +76,7 @@ test('version-two databases upgrade without losing workouts or any benchmark typ
   db.close();
   db=adapter(path);
   let store=await openStore(db);
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,3);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,4);
   for(const record of [workout,...benchmarks])assert.deepEqual((await store.list()).find(r=>r.id===record.id),record);
   await store.put(schedule);
   await store.put(override);
@@ -213,5 +213,33 @@ test('schedule approval saves only the selected scope and rejects stale previews
   assert.deepEqual(rows.find(r=>r.kind==='workout'),workout);
   assert.deepEqual(rows.find(r=>r.kind==='schedule'),expectedTemplate);
   assert.deepEqual(rows.find(r=>r.kind==='schedule-override'),override);
+  db.close();
+});
+
+test('cricket records reopen, retain IDs when edited, and restore with older workouts',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  const cricket={kind:'cricket-profile',id:'local',day,data:{role:'pace'}};
+  const session={kind:'bowling-session',id:'practice-1',day,data:{
+    type:'practice',deliveries:null,minutes:35,effort:'Hard',recovery:'Tired',notes:'Felt tired after practice',
+  }};
+  await store.restore({format:'forge-mobile',version:2,records:[workout,schedule,override]});
+  await store.put(cricket);
+  await store.put(session);
+  const edited={...session,data:{...session.data,deliveries:30}};
+  await store.put(edited);
+  const rows=await store.list();
+  const backup=backupOf(rows);
+  assert.equal(backup.version,3);
+  assert.equal(validateBackup({...backup,version:2}),false);
+  assert.equal(rows.filter(x=>x.kind==='bowling-session').length,1);
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  assert.deepEqual(await store.list(),rows);
+  await assert.rejects(store.put({...edited,data:{...edited.data,deliveries:-1}}));
+  await store.restore({format:'forge-mobile',version:2,records:[workout]});
+  await store.restore(JSON.parse(JSON.stringify(backup)));
+  assert.deepEqual(await store.list(),rows);
+  assert.equal(workoutCsv(rows,'kg'),workoutCsv([workout],'kg'));
   db.close();
 });

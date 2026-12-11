@@ -1,4 +1,5 @@
 import {week} from './training.mjs';
+import {cricketRoles,needsBowlingRecovery,prioritizeCricketMoves} from './cricket.mjs';
 
 const warmupMinutes=8;
 const cooldownMinutes=2;
@@ -68,11 +69,13 @@ function recoveryWorkout(minutes,movement) {
   };
 }
 
-export function allocateWeek({profile,calendar,nextCalendar,highFatigue=false}) {
+export function allocateWeek({profile,calendar,nextCalendar,highFatigue=false,cricketRole='none',bowlingSessions=[],asOf=calendar.weekStart}) {
   const {entries,weekStart}=calendar;
   const competitionDates=new Set([...entries,...(nextCalendar?.entries??[])]
     .filter(event=>event.type==='competition').map(event=>event.date));
-  const templates=week(profile).filter(day=>!day.rest);
+  const templates=week(profile).filter(day=>!day.rest).map(template=>({
+    ...template,moves:prioritizeCricketMoves(template.moves,cricketRole),
+  }));
   const movement=easyMovement(profile);
   const slots=Array.from({length:7},(_,index)=>{
     const date=shiftCalendarDay(weekStart,index);
@@ -85,15 +88,17 @@ export function allocateWeek({profile,calendar,nextCalendar,highFatigue=false}) 
     if(!windows.length)return {date,commitments,reason:commitments.length?'No training window around the scheduled commitments.':'No training window approved.'};
     if(!window)return {date,commitments,reason:'Training window conflicts with an existing commitment or its timing is unknown.'};
     const protectedDay=competitionDates.has(date)||competitionDates.has(shiftCalendarDay(date,1));
-    return {date,commitments,window,budget:Math.min(window.minutes,profile.minutes),protectedDay};
+    const bowlingRecovery=needsBowlingRecovery(cricketRole,bowlingSessions,shiftCalendarDay(date,-2),date,asOf);
+    return {date,commitments,window,budget:Math.min(window.minutes,profile.minutes),protectedDay,bowlingRecovery};
   });
 
   let used=0;
   // Prefer normal windows before offering easy work around competition.
-  for(const slot of [...slots].sort((a,b)=>Number(!!a.protectedDay)-Number(!!b.protectedDay))){
+  const isProtected=slot=>slot.protectedDay||slot.bowlingRecovery;
+  for(const slot of [...slots].sort((a,b)=>Number(!!isProtected(a))-Number(!!isProtected(b)))){
     if(!slot.window)continue;
     if(used>=profile.days){slot.reason='Weekly training-day target already met.';continue;}
-    const light=highFatigue||slot.protectedDay;
+    const light=highFatigue||isProtected(slot);
     const template=templates[used%templates.length];
     const workout=light?recoveryWorkout(slot.budget,movement):fitWorkout(template,profile,slot.budget,movement);
     if(!workout){
@@ -104,6 +109,8 @@ export function allocateWeek({profile,calendar,nextCalendar,highFatigue=false}) 
     slot.workout=workout;
     slot.reason=highFatigue?'Recent high fatigue. Only easy work is suggested.':
       slot.protectedDay?'Competition is today or tomorrow. Only easy work is suggested.':
+      slot.bowlingRecovery?'Recent bowling effort or recovery favors easy work.':
+      cricketRole!=='none'?'Fits the approved window. Exercise priority reflects '+cricketRoles[cricketRole].toLowerCase()+'.':
       'Fits the approved window, equipment, and training goal.';
   }
   return slots;

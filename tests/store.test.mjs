@@ -191,3 +191,27 @@ test('all appearance options survive profile persistence and JSON restore',async
   await assert.rejects(store.put({...profile,data:{...profile.data,theme:'unknown'}}));
   db.close();
 });
+
+test('schedule approval saves only the selected scope and rejects stale previews',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  await store.put(workout);
+  const request={scope:'recurring',templateId:'local',timeZone:'America/New_York',day,entries:schedule.data.entries};
+  await store.approveSchedule(request);
+  await assert.rejects(store.approveSchedule(request),/schedule changed/);
+  const expectedTemplate=(await store.list()).find(row=>row.kind==='schedule');
+  const weekRequest={...request,scope:'week',targetWeek:override.day,expectedTemplate,entries:override.data.entries};
+  await db.execAsync("CREATE TRIGGER abort_override BEFORE INSERT ON records WHEN NEW.kind='schedule-override' BEGIN SELECT RAISE(ABORT,'test failure'); END;");
+  await assert.rejects(store.approveSchedule(weekRequest),/test failure/);
+  assert.equal((await store.list()).length,2);
+  await db.execAsync('DROP TRIGGER abort_override;');
+  await store.approveSchedule(weekRequest);
+  await assert.rejects(store.approveSchedule(weekRequest),/schedule changed/);
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  const rows=await store.list();
+  assert.deepEqual(rows.find(r=>r.kind==='workout'),workout);
+  assert.deepEqual(rows.find(r=>r.kind==='schedule'),expectedTemplate);
+  assert.deepEqual(rows.find(r=>r.kind==='schedule-override'),override);
+  db.close();
+});

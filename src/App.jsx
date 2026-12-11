@@ -16,6 +16,7 @@ import {Plan,Preferences} from './Plan.jsx';
 import Workout from './Workout.jsx';
 import Progress from './Progress.jsx';
 import Learn from './Learn.jsx';
+import Schedule from './Schedule.jsx';
 
 const tabs=[['plan','Plan'],['benchmark','Baseline'],['log','Log'],['progress','Progress'],['more','More']];
 const fresh=()=>({status:'active',title:'Workout',notes:'',fatigue:'Normal',sets:[],targets:[],conditioning:null});
@@ -32,6 +33,7 @@ function TrainingApp() {
   const [page,go]=useState('plan');
   const [more,setMore]=useState('settings');
   const [selected,setSelected]=useState(null);
+  const [scheduleSnapshot,setScheduleSnapshot]=useState(null);
   const [notice,setNotice]=useState('');
   const [transferring,setTransferring]=useState(false);
   const pending=useRef(Promise.resolve());
@@ -54,7 +56,7 @@ function TrainingApp() {
   const benchmarks=records.filter(r=>r.kind==='benchmark');
   const measurements=records.filter(r=>r.kind==='measurement');
   const plans=records.filter(r=>r.kind==='plan');
-  const change=next=>{setNotice('');go(next);};
+  const change=next=>{setNotice('');setScheduleSnapshot(null);go(next);};
   const queue=task=>{
     const operation=pending.current.then(task);
     pending.current=operation.catch(()=>{});
@@ -80,6 +82,24 @@ function TrainingApp() {
   async function saveProfile(data) {
     if(await updateProfile(data)&&!profileRecord)change('benchmark');
   }
+  function openSchedule() {
+    setScheduleSnapshot({
+      template:records.find(r=>r.kind==='schedule'&&r.id==='local'),
+      overrides:records.filter(r=>r.kind==='schedule-override'&&r.data.templateId==='local'),
+    });
+    setNotice('');
+  }
+  const saveSchedule=approval=>queue(async ()=>{
+    try {
+      await database.approveSchedule(approval);
+      setRecords(await database.list());
+      setScheduleSnapshot(null);
+      setNotice('Schedule approved and saved.');
+    } catch(error) {
+      setRecords(await database.list());
+      Alert.alert('Could not approve schedule',error.message);
+    }
+  });
   async function startWorkout(plan) {
     if(starting.current)return;
     starting.current=true;
@@ -152,11 +172,13 @@ function TrainingApp() {
   else if(!profileRecord)screen=<><Hero title="Build your training week"><Body muted>Set your preferences, then log any baseline tests you are ready for.</Body>
     <Button label="Enter known benchmark results now" onPress={()=>change('benchmark')}/></Hero>
     <Preferences profile={profile} onSave={saveProfile}/></>;
-  else screen=<Plan profile={profile} plans={plans} workouts={workouts} put={put} onStart={startWorkout} onBench={()=>change('benchmark')}/>;
+  else screen=scheduleSnapshot?<Schedule {...scheduleSnapshot} onSave={saveSchedule} onClose={()=>setScheduleSnapshot(null)}/>:
+    <><Button label="Edit schedule" onPress={openSchedule}/>
+      <Plan profile={profile} plans={plans} workouts={workouts} put={put} onStart={startWorkout} onBench={()=>change('benchmark')}/></>;
 
   return <ThemeContext.Provider value={appearance}><SafeAreaView style={styles.root}>
     <StatusBar barStyle={color.statusBar} backgroundColor={color.bg}/>
-    <ScrollView key={page+'-'+(page==='log'?(selected||'history'):page==='more'?more:'')} style={styles.root}
+    <ScrollView key={(scheduleSnapshot?'schedule':page)+'-'+(page==='log'?(selected||'history'):page==='more'?more:'')} style={styles.root}
       contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {screen}
     </ScrollView>

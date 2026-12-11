@@ -59,10 +59,10 @@ export function Button({label,onPress,primary=false,selected,disabled=false}) {
     <Text style={[styles.label,active&&{color:color.onAccent}]}>{label}</Text>
   </Pressable>;
 }
-export function Input({label,value,onChange,numeric=false,maxLength=100}) {
+export function Input({label,value,onChange,numeric=false,maxLength=100,multiline=false}) {
   const {color,styles}=useTheme();
   return <View style={styles.stack}><Text style={styles.label}>{label}</Text><TextInput accessibilityLabel={label}
-    style={styles.input} value={String(value??'')} onChangeText={onChange} placeholderTextColor={color.muted}
+    style={[styles.input,multiline&&{minHeight:92,textAlignVertical:'top'}]} multiline={multiline} value={String(value??'')} onChangeText={onChange} placeholderTextColor={color.muted}
     keyboardAppearance={color.keyboard} keyboardType={numeric?'decimal-pad':'default'} autoCapitalize={numeric?'none':'sentences'} maxLength={maxLength}/></View>;
 }
 export function Choice({label,values,value,onChange}) {

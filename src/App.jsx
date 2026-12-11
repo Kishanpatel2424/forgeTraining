@@ -17,6 +17,7 @@ import Workout from './Workout.jsx';
 import Progress from './Progress.jsx';
 import Learn from './Learn.jsx';
 import Schedule from './Schedule.jsx';
+import CalendarSuggestions from './CalendarSuggestions.jsx';
 
 const tabs=[['plan','Plan'],['benchmark','Baseline'],['log','Log'],['progress','Progress'],['more','More']];
 const fresh=()=>({status:'active',title:'Workout',notes:'',fatigue:'Normal',sets:[],targets:[],conditioning:null});
@@ -56,6 +57,8 @@ function TrainingApp() {
   const benchmarks=records.filter(r=>r.kind==='benchmark');
   const measurements=records.filter(r=>r.kind==='measurement');
   const plans=records.filter(r=>r.kind==='plan');
+  const schedule=records.find(r=>r.kind==='schedule'&&r.id==='local');
+  const overrides=records.filter(r=>r.kind==='schedule-override'&&r.data.templateId==='local');
   const change=next=>{setNotice('');setScheduleSnapshot(null);go(next);};
   const queue=task=>{
     const operation=pending.current.then(task);
@@ -84,8 +87,7 @@ function TrainingApp() {
   }
   function openSchedule() {
     setScheduleSnapshot({
-      template:records.find(r=>r.kind==='schedule'&&r.id==='local'),
-      overrides:records.filter(r=>r.kind==='schedule-override'&&r.data.templateId==='local'),
+      template:schedule,overrides,
     });
     setNotice('');
   }
@@ -174,6 +176,7 @@ function TrainingApp() {
     <Preferences profile={profile} onSave={saveProfile}/></>;
   else screen=scheduleSnapshot?<Schedule {...scheduleSnapshot} onSave={saveSchedule} onClose={()=>setScheduleSnapshot(null)}/>:
     <><Button label="Edit schedule" onPress={openSchedule}/>
+      {schedule&&<CalendarSuggestions profile={profile} template={schedule} overrides={overrides} workouts={workouts} onStart={startWorkout}/>}
       <Plan profile={profile} plans={plans} workouts={workouts} put={put} onStart={startWorkout} onBench={()=>change('benchmark')}/></>;
 
   return <ThemeContext.Provider value={appearance}><SafeAreaView style={styles.root}>

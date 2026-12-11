@@ -4,6 +4,7 @@ import {Body,Button,Card,Choice,Hero,Input,Row,Title} from './ui.jsx';
 import {isCalendarDate,resolveWeek,validTimeZone,weekStart,weekStartAt} from './calendar.mjs';
 import {clockMinute,clockText,eventLabels,parseSchedule,scheduleIssue} from './schedule-input.mjs';
 import {dayNames,today} from './training.mjs';
+import ScheduleDictation from './ScheduleDictation.jsx';
 
 const scopes=[['recurring','Repeats weekly'],['week','This week only']];
 const days=dayNames.map((name,index)=>[index,name.slice(0,3)]);
@@ -21,6 +22,8 @@ function fromForm(rows) {
 
 export default function Schedule({template,overrides,onSave,onClose}) {
   const [source,setSource]=useState('');
+  const [dictating,setDictating]=useState(false);
+  const [reviewedSource,setReviewedSource]=useState('');
   const [scope,setScope]=useState('');
   const deviceZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
   const [timeZone,setTimeZone]=useState(template?.data.timeZone||deviceZone);
@@ -39,11 +42,13 @@ export default function Schedule({template,overrides,onSave,onClose}) {
   const healthBlocked=healthPause&&proposed.some(entry=>entry.type==='training');
   const scopeBlocked=scope==='week'&&(!dateOk||!template);
   const dateBlocked=datedWeeks.length>0&&(scope!=='week'||datedWeeks.length!==1||datedWeeks[0]!==targetWeek);
-  const canSave=!!scope&&!scopeBlocked&&!dateBlocked&&!warning&&!healthBlocked&&
+  const sourceNeedsPreview=!!source.trim()&&source!==reviewedSource;
+  const canSave=!sourceNeedsPreview&&!dictating&&!!scope&&!scopeBlocked&&!dateBlocked&&!warning&&!healthBlocked&&
     (scope==='week'||validTimeZone(timeZone))&&(issues.length===0||acknowledged);
 
   function interpret() {
     const draft=parseSchedule(source);
+    setReviewedSource(source);
     setRows(toForm(draft.entries));
     setIssues(draft.issues);
     setDatedWeeks(draft.weeks);
@@ -76,7 +81,9 @@ export default function Schedule({template,overrides,onSave,onClose}) {
     <Card>
       <Input label="Describe your schedule" value={source} onChange={setSource} maxLength={1200} multiline/>
       <Body muted>Example: Cricket practice Tuesday and Thursday, a match Saturday, and 45 minutes to train Monday, Wednesday, and Friday.</Body>
-      <Button label="Preview typed schedule" disabled={!source.trim()||busy} onPress={interpret}/>
+      <ScheduleDictation onTranscript={setSource} onBusy={setDictating}/>
+      {sourceNeedsPreview&&<Body muted>Preview the updated text before approving this schedule.</Body>}
+      <Button label="Preview typed schedule" disabled={!source.trim()||busy||dictating} onPress={interpret}/>
     </Card>
     <Card>
       <Choice label="Save scope" values={scopes} value={scope} onChange={setScope}/>

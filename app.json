@@ -8,7 +8,10 @@
     "icon":"./assets/icon.png",
     "android":{"package":"com.forgetraining.mobile","versionCode":1,"allowBackup":false,"adaptiveIcon":{"foregroundImage":"./assets/adaptive.png","backgroundColor":"#d6fa73"}},
     "ios":{"bundleIdentifier":"com.forgetraining.mobile","buildNumber":"1","supportsTablet":false,"config":{"usesNonExemptEncryption":false}},
-    "plugins":["expo-sqlite"],
+    "plugins":["expo-sqlite",["expo-speech-recognition",{
+      "microphonePermission":"Allow Forge to capture speech for an editable schedule draft.",
+      "speechRecognitionPermission":"Allow Forge to transcribe a schedule on this device."
+    }]],
     "updates":{"enabled":false}
   }
 }

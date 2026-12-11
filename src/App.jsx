@@ -21,6 +21,7 @@ import Schedule from './Schedule.jsx';
 import CalendarSuggestions from './CalendarSuggestions.jsx';
 import Cricket from './Cricket.jsx';
 import CrossFitBenchmarks from './CrossFitBenchmarks.jsx';
+import LiftProgram from './LiftProgram.jsx';
 
 const tabs=[['plan','Plan'],['benchmark','Baseline'],['log','Log'],['progress','Progress'],['more','More']];
 const fresh=()=>({status:'active',title:'Workout',notes:'',fatigue:'Normal',sets:[],targets:[],conditioning:null});
@@ -58,6 +59,7 @@ function TrainingApp() {
   const cricket=records.find(r=>r.kind==='cricket-profile'&&r.id==='local');
   const bowlingSessions=records.filter(r=>r.kind==='bowling-session');
   const crossFitAttempts=records.filter(r=>r.kind==='crossfit-attempt');
+  const liftProgram=records.find(r=>r.kind==='lift-program'&&r.id==='local');
   const workouts=records.filter(r=>r.kind==='workout');
   const benchmarks=records.filter(r=>r.kind==='benchmark');
   const measurements=records.filter(r=>r.kind==='measurement');
@@ -113,7 +115,8 @@ function TrainingApp() {
     try {
       const workoutId=id();
       const data=plan?{...fresh(),title:plan.title,conditioning:plan.conditioning||null,prescription:plan.moves,
-        targets:[...plan.moves.map(m=>m.name),...(plan.conditioning?[plan.conditioning.title]:[])]}:fresh();
+        targets:[...plan.moves.map(m=>m.name),...(plan.conditioning?[plan.conditioning.title]:[])],
+        ...(plan.liftProgram?{liftProgram:plan.liftProgram}:{})}:fresh();
       if(await put({kind:'workout',id:workoutId,day:today(),data})){setSelected(workoutId);change('log');}
     } finally {starting.current=false;}
   }
@@ -179,6 +182,8 @@ function TrainingApp() {
         <Cricket profile={cricket} sessions={bowlingSessions} put={put}/>},
       {id:'crossfit',label:'CrossFit benchmarks',render:()=>
         <CrossFitBenchmarks attempts={crossFitAttempts} put={put}/>},
+      {id:'lift',label:'Lift program',render:()=>
+        <LiftProgram program={liftProgram} profile={profile} workouts={workouts} put={put} onStart={startWorkout}/>},
       {id:'learn',label:'Research & nutrition',render:()=>
         <Learn profile={profile} measurements={measurements} put={put}/>},
     ];
@@ -196,7 +201,7 @@ function TrainingApp() {
     <Preferences profile={profile} onSave={saveProfile}/></>;
   else screen=scheduleSnapshot?<Schedule {...scheduleSnapshot} onSave={saveSchedule} onClose={()=>setScheduleSnapshot(null)}/>:
     <><Button label="Edit schedule" onPress={openSchedule}/>
-      {schedule&&<CalendarSuggestions profile={profile} template={schedule} overrides={overrides} workouts={workouts} cricketRole={cricket?.data.role} bowlingSessions={bowlingSessions} onStart={startWorkout}/>}
+      {schedule&&<CalendarSuggestions profile={profile} template={schedule} overrides={overrides} workouts={workouts} cricketRole={cricket?.data.role} bowlingSessions={bowlingSessions} liftProgram={liftProgram?.data} onStart={startWorkout}/>}
       <Plan profile={profile} plans={plans} workouts={workouts} put={put} onStart={startWorkout} onBench={()=>change('benchmark')}/></>;
 
   const screenKey=(scheduleSnapshot?'schedule':page)+'-'+(page==='log'?(selected||'history'):page==='more'?more:'');

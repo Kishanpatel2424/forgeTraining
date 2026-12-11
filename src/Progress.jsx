@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {Bars,Body,Button,Card,Choice,Hero,Title} from './ui.jsx';
-import {estimated,suitable,toDisplay,today,volume} from './training.mjs';
+import {estimated,suitable,toDisplay,volume} from './training.mjs';
+import DailyActivity from './components/DailyActivity.jsx';
 
 const exerciseKey=s=>JSON.stringify([s.name,s.variation]);
 const labelOf=key=>JSON.parse(key).filter(Boolean).join(' · ');
@@ -29,10 +30,6 @@ export default function Progress({workouts,profile,onBench}) {
     const value=metric==='volume'?weight(volume(matches)):metric==='reps'?Math.max(...matches.map(s=>s.reps)):weight(Math.max(...matches.map(s=>s.kg)));
     return [{id:session.id,caption:session.day,value}];
   });
-  const start=new Date(today()+'T12:00:00');
-  start.setDate(start.getDate()-6);
-  const cutoff=[start.getFullYear(),String(start.getMonth()+1).padStart(2,'0'),String(start.getDate()).padStart(2,'0')].join('-');
-  const recent=new Set(done.filter(r=>r.day>=cutoff&&r.day<=today()).map(r=>r.day)).size;
   const estimates=selected.filter(suitable).map(estimated);
   const personalReps=[...new Set(selected.map(s=>s.reps))].sort((a,b)=>a-b);
   const comparable=done.filter(r=>getSets(r).length);
@@ -50,9 +47,10 @@ export default function Progress({workouts,profile,onBench}) {
     </>;
   }
   return <>
-    <Hero title="Training progress"><Body muted>{done.length} completed workouts · {recent} training days in the last 7 days</Body>
+    <Hero title="Training progress"><Body muted>{done.length} completed workouts</Body>
       <Button label="Benchmark results" onPress={onBench}/>
     </Hero>
+    <DailyActivity workouts={workouts} target={profile.days}/>
     <Card>
       <Title>Exercise trends</Title>
       {keys.length>0&&<>

@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert,Text} from 'react-native';
-import {Body,Button,Card,Choice,Hero,Input,Row,Title,styles} from './ui.jsx';
+import {Alert} from 'react-native';
+import {Body,Button,Card,Choice,Emphasis,Hero,Input,Row,Title} from './ui.jsx';
 import {toDisplay,toKg,round} from './training.mjs';
 import {remainingSeconds,startTimer,timerAfterEntry} from './workout-timer.mjs';
 
@@ -25,7 +25,7 @@ function Timer({timer,conditioning,rest,busy,save}) {
     }else save(startTimer(kind,seconds));
   };
   return <Card><Title>{timer?.kind==='wod'?'WOD timer':'Workout timer'}</Title>
-    <Text style={styles.emphasis}>{timer?(left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Time complete'):'Ready'}</Text>
+    <Emphasis>{timer?(left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Time complete'):'Ready'}</Emphasis>
     <Row>
       <Button label={'Rest '+rest+'s'} disabled={busy} onPress={()=>start('rest',rest)}/>
       <Button label={'Start WOD · '+wodMinutes+' min'} disabled={busy} onPress={()=>start('wod',wodMinutes*60)}/>

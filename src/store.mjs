@@ -1,3 +1,4 @@
+import {isTheme} from './themes.mjs';
 import {validWorkoutTimer} from './workout-timer.mjs';
 import {isCalendarDate as date, validEntries, validTimeZone} from './calendar.mjs';
 
@@ -59,7 +60,7 @@ function validRecord(r) {
     case 'profile': return r.id === 'local' && oneOf(v.experience,['New','Intermediate','Experienced']) &&
       oneOf(v.goal,['Muscle gain','Max strength','Conditioning','Muscle + strength']) && Array.isArray(v.equipment) &&
       v.equipment.every(x=>oneOf(x,['Dumbbells','Barbell','Bands','Run space'])) && integer(v.days,2,5) &&
-      oneOf(v.minutes,[20,25,35,45,60]) && oneOf(v.unit,['kg','lb']) && string(v.avoid,240) && typeof v.estimated === 'boolean';
+      oneOf(v.minutes,[20,25,35,45,60]) && oneOf(v.unit,['kg','lb']) && string(v.avoid,240) && typeof v.estimated === 'boolean' && (v.theme===undefined || isTheme(v.theme));
     case 'benchmark': return Object.hasOwn(benchmarkTypes,v.type) && named(v.variation) && string(v.notes) &&
       v.distance === benchmarkTypes[v.type].distance && (v.distance ? number(v.result,0.01,86400) : integer(v.result,0,999));
     case 'measurement': return number(v.kg,0.1,700);

@@ -3,6 +3,7 @@ import {Alert} from 'react-native';
 import {Body,Button,Card,Choice,Emphasis,Hero,Input,Row,Title} from './ui.jsx';
 import {toDisplay,toKg,round} from './training.mjs';
 import {remainingSeconds,startTimer,timerAfterEntry} from './workout-timer.mjs';
+import SessionEffort,{PlannedEffort} from './SessionEffort.jsx';
 
 const blank=(name,weight='')=>({name:name||'',variation:'',weight,reps:'',rir:'',seconds:'',distance:'',rounds:'',intervals:'',notes:'',form:false});
 const numeric=x=>String(x).trim()===''?null:Number(String(x).replace(',','.'));
@@ -104,6 +105,7 @@ function Editor({record,profile,put}) {
   return <>
     <Card>
       <Title>{data.status==='active'?'Workout in progress':'Edit saved workout'}</Title>
+      {data.status==='active'&&<PlannedEffort target={data.effortTarget}/>}
       <Input label="Workout name" value={title} onChange={setTitle}/>
       <Input label="Date (YYYY-MM-DD)" value={day} onChange={setDay} maxLength={10}/>
       <Choice label="Overall fatigue" values={['Low','Normal','High']} value={fatigue} onChange={setFatigue}/>
@@ -151,6 +153,7 @@ function Editor({record,profile,put}) {
       </Row>)}
       {data.status==='active'&&<Button primary label="Finish workout" disabled={busy} onPress={finish}/>}
     </Card>
+    {data.status==='complete'&&<SessionEffort workout={data} busy={busy} onSave={sessionEffort=>commit({...data,sessionEffort})}/>}
   </>;
 }
 export default function Workout({workouts,selected,setSelected,onNew,profile,put}) {

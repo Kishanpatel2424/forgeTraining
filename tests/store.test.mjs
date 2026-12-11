@@ -309,3 +309,26 @@ test('daily totals update by calendar date and survive backup and reopening',asy
   assert.equal(workoutCsv(rows,'kg'),workoutCsv([workout],'kg'));
   db.close();
 });
+
+test('planned and actual effort reopen and restore independently from legacy workout history',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  const effortTarget={scope:'session',min:5,max:7};
+  const sessionEffort={scope:'session',rating:0,seconds:600,recordedAt:1000};
+  const planned={...plan,data:{...plan.data,effortTarget}};
+  const rated={...workout,data:{...workout.data,status:'complete',effortTarget,sessionEffort}};
+  await store.put(planned);
+  await assert.rejects(store.put({...rated,data:{...rated.data,status:'active'}}));
+  await store.put(rated);
+  const rows=await store.list();
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  assert.deepEqual(await store.list(),rows);
+  const backup=backupOf(rows);
+  assert.equal(backup.version,7);
+  assert.equal(validateBackup({...backup,version:6}),false);
+  await store.restore({format:'forge-mobile',version:6,records:[workout]});
+  await store.restore(JSON.parse(JSON.stringify(backup)));
+  assert.deepEqual(await store.list(),rows);
+  db.close();
+});

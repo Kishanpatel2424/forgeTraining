@@ -12,3 +12,5 @@ Use one reviewable change per numbered step or table row. Each plan identifies i
 | [06 · Speech and release checks](06-speech-and-release.md) | On-device speech and standalone device verification | 02 for speech. All feature plans for release verification. |
 
 Read the [research and implementation plan](../RESEARCH-AND-IMPLEMENTATION-PLAN.md) before changing programming rules.
+
+For CrossFit block structure, WOD screens, scaling, and progression checks, see the [CrossFit block and WOD specification](../CROSSFIT-WOD-PROGRAMMING.md).

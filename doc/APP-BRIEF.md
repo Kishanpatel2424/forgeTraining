@@ -29,6 +29,10 @@ Filter unsafe or irrelevant suggestions and treat abusive or misheard speech as 
 - CrossFit programming combines strength, skill practice, and conditioning. Schedule occasional assessments around recovery. Include recognizable benchmarks with official descriptions, movements, formats, score rules, purpose, and scaled options. Preserve each prescribed definition and snapshot every attempt’s actual movements, reps, loads, assistance, ranges or standards, and cap. Compare attempts directly only when scoring conditions match.
 - A lift-specific program such as power clean can recur independently or within a sport plan. Track prescriptions, technique, effort, and completions. Allow users to edit progression rules, repeat, reduce, or override the load. Offer introductory drills and alternatives and encourage qualified coaching for technical lifts.
 
+## CrossFit programming and WOD screens
+
+Use an editable eight-week starting block with repeatable strength work, aerobic work, skill practice, scaled conditioning, and review. Specify each session’s purpose, duration, parts, scoring, and movement options. See the [CrossFit block and WOD specification](CROSSFIT-WOD-PROGRAMMING.md) for research, screen concepts, and acceptance checks.
+
 ## Acceptance
 
 1. Speak or type a schedule, review it, correct it, and save it.

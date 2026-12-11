@@ -1,3 +1,4 @@
+import {validCrossFitAttempt} from './crossfit.mjs';
 import {validBowlingSession,validCricketRole} from './cricket.mjs';
 import {scheduleIssue} from './schedule-input.mjs';
 import {isTheme} from './themes.mjs';
@@ -8,7 +9,8 @@ import {isCalendarDate as date, validEntries, validTimeZone, weekStart} from './
 // database does not write or seed any data.
 const originalKinds = ['profile','benchmark','plan','workout','measurement'];
 const calendarKinds = [...originalKinds,'schedule','schedule-override'];
-const kinds = [...calendarKinds,'cricket-profile','bowling-session'];
+const cricketKinds = [...calendarKinds,'cricket-profile','bowling-session'];
+const kinds = [...cricketKinds,'crossfit-attempt'];
 const extendKinds = allowed => `ALTER TABLE records RENAME TO records_previous;
     CREATE TABLE records (
       kind TEXT NOT NULL CHECK (kind IN (${allowed.map(kind=>"'"+kind+"'").join(',')})),
@@ -31,6 +33,7 @@ const migrations = [
   );`,
   `CREATE INDEX records_kind_day ON records(kind, day DESC, id DESC);`,
   extendKinds(calendarKinds),
+  extendKinds(cricketKinds),
   extendKinds(kinds),
 ];
 const insert = `INSERT INTO records(kind,id,day,payload) VALUES (?,?,?,?)
@@ -62,6 +65,7 @@ function validRecord(r) {
     case 'schedule': return named(r.id) && validTimeZone(v.timeZone) && validEntries(v.entries);
     case 'schedule-override': return named(v.templateId) && r.id === v.templateId+':'+r.day &&
       new Date(r.day+'T00:00:00.000Z').getUTCDay() === 1 && validEntries(v.entries);
+    case 'crossfit-attempt': return validCrossFitAttempt(v);
     case 'cricket-profile': return r.id==='local'&&validCricketRole(v.role);
     case 'bowling-session': return validBowlingSession(v);
     case 'profile': return r.id === 'local' && oneOf(v.experience,['New','Intermediate','Experienced']) &&
@@ -86,12 +90,12 @@ function validRecord(r) {
   }
 }
 export function validateBackup(backup) {
-  if (!backup || backup.format !== 'forge-mobile' || ![1,2,3].includes(backup.version) || !Array.isArray(backup.records) ||
+  if (!backup || backup.format !== 'forge-mobile' || ![1,2,3,4].includes(backup.version) || !Array.isArray(backup.records) ||
       backup.records.length > 25000 || !backup.records.every(validRecord)) return false;
   const keys = backup.records.map(record=>JSON.stringify([record.kind,record.id]));
   const templates = new Set(backup.records.filter(r=>r.kind==='schedule').map(r=>r.id));
   return new Set(keys).size === keys.length && backup.records.every(record=>
-    (backup.version===3 || (backup.version===2?calendarKinds:originalKinds).includes(record.kind)) &&
+    ([originalKinds,calendarKinds,cricketKinds,kinds][backup.version-1].includes(record.kind)) &&
     (record.kind!=='schedule-override' || templates.has(record.data.templateId)));
 }
 const write = (db,r) => db.runAsync(insert,[r.kind,r.id,r.day,JSON.stringify(r.data)]);
@@ -158,5 +162,5 @@ export async function openStore(db) {
     },
   };
 }
-export const backupOf = records => ({format:'forge-mobile',version:records.some(record=>!calendarKinds.includes(record.kind))?3:2,records});
+export const backupOf = records => ({format:'forge-mobile',version:records.some(record=>record.kind==='crossfit-attempt')?4:records.some(record=>!calendarKinds.includes(record.kind))?3:2,records});
 export const comparable = (a,b) => a.type===b.type && a.distance===b.distance && a.variation===b.variation;

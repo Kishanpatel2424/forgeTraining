@@ -53,7 +53,7 @@ test('benchmarks, workout entries, profile, plan and measurements persist withou
   assert.equal(rows.length,5);
   assert.equal(rows.find(r=>r.id==='w1').data.sets.length,2);
   assert.equal(rows.find(r=>r.id==='w1').data.status,'complete');
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,4);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,5);
   db.close();
 });
 test('version-two databases upgrade without losing workouts or any benchmark type',async t=>{
@@ -76,7 +76,7 @@ test('version-two databases upgrade without losing workouts or any benchmark typ
   db.close();
   db=adapter(path);
   let store=await openStore(db);
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,4);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,5);
   for(const record of [workout,...benchmarks])assert.deepEqual((await store.list()).find(r=>r.id===record.id),record);
   await store.put(schedule);
   await store.put(override);
@@ -241,5 +241,26 @@ test('cricket records reopen, retain IDs when edited, and restore with older wor
   await store.restore(JSON.parse(JSON.stringify(backup)));
   assert.deepEqual(await store.list(),rows);
   assert.equal(workoutCsv(rows,'kg'),workoutCsv([workout],'kg'));
+  db.close();
+});
+
+test('CrossFit attempts reopen and survive JSON restore with the original baseline',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  const {benchmarkConditions}=await import('../src/crossfit.mjs');
+  const attempt={kind:'crossfit-attempt',id:'cindy-1',day,data:{
+    conditions:benchmarkConditions('cindy','prescribed'),score:{status:'rounds',rounds:4,reps:12},notes:'',
+  }};
+  await store.put(benchmark);
+  await store.put(attempt);
+  const expected=await store.list();
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  assert.deepEqual(await store.list(),expected);
+  const backup=backupOf(expected);
+  assert.equal(backup.version,4);
+  await store.restore({format:'forge-mobile',version:2,records:[benchmark]});
+  await store.restore(JSON.parse(JSON.stringify(backup)));
+  assert.deepEqual(await store.list(),expected);
   db.close();
 });

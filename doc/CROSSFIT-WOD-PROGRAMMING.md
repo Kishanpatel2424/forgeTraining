@@ -19,6 +19,8 @@ Start with an editable eight-week block that combines repeatable strength work, 
 
 For strength, suggest the smallest feasible increase only after all prescribed sets and reps meet the technique and effort targets. Otherwise suggest repeating or reducing. Power-clean progression emphasizes coached technique, controlled reps, and drills before adding load. Put technical and priority strength work before demanding conditioning when practical.
 
+See the [WOD intensity and training load implementation plan](plans/08-wod-intensity-and-training-load.md) for planned and actual effort, duration, scoring, and optional heart-rate context.
+
 ## Session and screen requirements
 
 Every session states its purpose, expected duration, warm-up, strength or skill work, conditioning, recovery, scaling choices, and what to log. Separate part durations from the total session estimate. Fit all work and recovery into the available window. For a shorter window, cut optional work or shorten conditioning before shortening the needed warm-up or main-lift rest.

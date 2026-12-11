@@ -159,23 +159,38 @@ function TrainingApp() {
   else if(page==='benchmark')screen=<Benchmarks records={benchmarks} put={put} onDone={()=>change('plan')}/>;
   else if(page==='log')screen=<Workout workouts={workouts} selected={selected} setSelected={setSelected} onNew={startWorkout} profile={profile} put={put}/>;
   else if(page==='progress')screen=<Progress workouts={workouts} profile={profile} onBench={()=>change('benchmark')}/>;
-  else if(page==='more')screen=<>
-    <Row><Button label="Settings" selected={more==='settings'} onPress={()=>setMore('settings')}/><Button label="Cricket" selected={more==='cricket'} onPress={()=>setMore('cricket')}/><Button label="CrossFit benchmarks" selected={more==='crossfit'} onPress={()=>setMore('crossfit')}/><Button label="Research & nutrition" selected={more==='learn'} onPress={()=>setMore('learn')}/></Row>
-    {more==='crossfit'?<CrossFitBenchmarks attempts={crossFitAttempts} put={put}/>:more==='cricket'?<Cricket profile={cricket} sessions={bowlingSessions} put={put}/>:more==='learn'?<Learn profile={profile} measurements={measurements} put={put}/>:<>
-      <Hero title="Settings & backup"><Body muted>Core features work offline. Workouts and measurements are saved on this device.</Body></Hero>
-      {profileRecord&&<Card><Choice label="Appearance" values={themeChoices} value={themeId(theme)}
-        onChange={next=>{
-          updateProfile({theme:next});
-        }}/></Card>}
-      <Card><Title>Backup and restore</Title>
-        <Body>Uninstalling Forge or losing this phone can erase its local database. Save a JSON backup somewhere you can access again. CSV is for workout spreadsheets.</Body>
-        <Row><Button primary disabled={transferring} label="Export JSON backup" onPress={()=>share('json')}/>
-          <Button disabled={transferring} label="Export workout CSV" onPress={()=>share('csv')}/>
-          <Button disabled={transferring} label="Restore JSON" onPress={pickBackup}/></Row>
-      </Card>
-      <Preferences key={JSON.stringify(trainingPreferences)} profile={trainingPreferences} onSave={saveProfile}/>
-    </>}
-  </>;
+  else if(page==='more'){
+    const screens=[
+      {id:'settings',label:'Settings',render:()=><>
+        <Hero title="Settings & backup"><Body muted>Core features work offline. Workouts and measurements are saved on this device.</Body></Hero>
+        {profileRecord&&<Card><Choice label="Appearance" values={themeChoices} value={themeId(theme)}
+          onChange={next=>{
+            updateProfile({theme:next});
+          }}/></Card>}
+        <Card><Title>Backup and restore</Title>
+          <Body>Uninstalling Forge or losing this phone can erase its local database. Save a JSON backup somewhere you can access again. CSV is for workout spreadsheets.</Body>
+          <Row><Button primary disabled={transferring} label="Export JSON backup" onPress={()=>share('json')}/>
+            <Button disabled={transferring} label="Export workout CSV" onPress={()=>share('csv')}/>
+            <Button disabled={transferring} label="Restore JSON" onPress={pickBackup}/></Row>
+        </Card>
+        <Preferences key={JSON.stringify(trainingPreferences)} profile={trainingPreferences} onSave={saveProfile}/>
+      </>},
+      {id:'cricket',label:'Cricket',render:()=>
+        <Cricket profile={cricket} sessions={bowlingSessions} put={put}/>},
+      {id:'crossfit',label:'CrossFit benchmarks',render:()=>
+        <CrossFitBenchmarks attempts={crossFitAttempts} put={put}/>},
+      {id:'learn',label:'Research & nutrition',render:()=>
+        <Learn profile={profile} measurements={measurements} put={put}/>},
+    ];
+    const selectedScreen=screens.find(item=>item.id===more)??screens[0];
+    screen=<>
+      <Row>
+        {screens.map(({id,label})=><Button key={id} label={label}
+          selected={selectedScreen.id===id} onPress={()=>setMore(id)}/>)}
+      </Row>
+      {selectedScreen.render()}
+    </>;
+  }
   else if(!profileRecord)screen=<><Hero title="Build your training week"><Body muted>Set your preferences, then log any baseline tests you are ready for.</Body>
     <Button label="Enter known benchmark results now" onPress={()=>change('benchmark')}/></Hero>
     <Preferences profile={profile} onSave={saveProfile}/></>;

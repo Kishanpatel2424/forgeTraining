@@ -53,7 +53,7 @@ test('benchmarks, workout entries, profile, plan and measurements persist withou
   assert.equal(rows.length,5);
   assert.equal(rows.find(r=>r.id==='w1').data.sets.length,2);
   assert.equal(rows.find(r=>r.id==='w1').data.status,'complete');
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,6);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,7);
   db.close();
 });
 test('version-two databases upgrade without losing workouts or any benchmark type',async t=>{
@@ -76,7 +76,7 @@ test('version-two databases upgrade without losing workouts or any benchmark typ
   db.close();
   db=adapter(path);
   let store=await openStore(db);
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,6);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,7);
   for(const record of [workout,...benchmarks])assert.deepEqual((await store.list()).find(r=>r.id===record.id),record);
   await store.put(schedule);
   await store.put(override);
@@ -283,5 +283,29 @@ test('editing a lift program preserves logged prescriptions across reopen and re
   await store.restore({format:'forge-mobile',version:2,records:[benchmark]});
   await store.restore(backup);
   assert.deepEqual(await store.list(),expected);
+  db.close();
+});
+
+test('daily totals update by calendar date and survive backup and reopening',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  await store.put(workout);
+  const activity={kind:'daily-activity',id:day,day,data:{steps:0,activeKcal:null,totalKcal:null,effort:null}};
+  await store.put(activity);
+  await store.put({...activity,data:{steps:8426,activeKcal:476,totalKcal:2180,effort:7}});
+  await assert.rejects(store.put({...activity,id:'another-key'}));
+  const rows=await store.list();
+  assert.equal(rows.length,2);
+  assert.equal(rows.find(row=>row.kind==='daily-activity').data.steps,8426);
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  assert.deepEqual(await store.list(),rows);
+  const snapshot=backupOf(rows);
+  assert.equal(snapshot.version,6);
+  assert.equal(validateBackup({...snapshot,version:5}),false);
+  await store.restore({format:'forge-mobile',version:5,records:[workout]});
+  await store.restore(JSON.parse(JSON.stringify(snapshot)));
+  assert.deepEqual(await store.list(),rows);
+  assert.equal(workoutCsv(rows,'kg'),workoutCsv([workout],'kg'));
   db.close();
 });

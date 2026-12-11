@@ -6,6 +6,14 @@
 - Start the prescribed rest countdown after a newly saved set when more sets are planned for that exercise. Keep a manually started WOD countdown running when a set is logged. Start the WOD explicitly so warm-up or strength work does not consume the conditioning clock.
 - Use an absolute start time and duration. Saving updates the active workout record, and the countdown catches up after a pause or relaunch. Finish clears the timer.
 
+## Android implementation and verification
+
+On a standalone Android build, turn on the timer in **More → Settings → Lock-screen timer**, then start a WOD or rest timer and lock the phone. Android 13 and later may ask for notification permission. Lock-screen visibility also depends on the phone’s notification settings.
+
+Forge shows a generic countdown using the saved timer deadline. Clearing or finishing the active timer removes its notification, and the notification expires at its deadline. Tapping it opens Forge. The opt-in is stored per installation, outside JSON workout backups.
+
+The Android implementation still requires a native build and device verification. iOS continues to use the in-app timer until an ActivityKit widget extension is added.
+
 ## Native presentation
 
 - **Android:** Add a notification channel and a countdown notification tied to the active workout. Use the platform chronometer, a return-to-workout action, and user-controlled lock-screen visibility. Verify behavior with notifications denied or hidden. Use an in-app fallback and avoid exposing exercise or workout details on the lock screen by default. [Android notification builder](https://developer.android.com/reference/android/app/Notification.Builder)

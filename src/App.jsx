@@ -22,6 +22,7 @@ import CalendarSuggestions from './CalendarSuggestions.jsx';
 import Cricket from './Cricket.jsx';
 import CrossFitBenchmarks from './CrossFitBenchmarks.jsx';
 import LiftProgram from './LiftProgram.jsx';
+import {LockScreenSetting,useLockScreenTimer} from './LockScreenTimer.jsx';
 
 const tabs=[['plan','Plan'],['benchmark','Baseline'],['log','Log'],['progress','Progress'],['more','More']];
 const fresh=()=>({status:'active',title:'Workout',notes:'',fatigue:'Normal',sets:[],targets:[],conditioning:null});
@@ -62,6 +63,7 @@ function TrainingApp() {
   const liftProgram=records.find(r=>r.kind==='lift-program'&&r.id==='local');
   const dailyActivity=records.filter(r=>r.kind==='daily-activity');
   const workouts=records.filter(r=>r.kind==='workout');
+  const lockScreenTimer=useLockScreenTimer(workouts,!!database);
   const benchmarks=records.filter(r=>r.kind==='benchmark');
   const measurements=records.filter(r=>r.kind==='measurement');
   const plans=records.filter(r=>r.kind==='plan');
@@ -171,6 +173,7 @@ function TrainingApp() {
           onChange={next=>{
             updateProfile({theme:next});
           }}/></Card>}
+        <LockScreenSetting settings={lockScreenTimer}/>
         <Card><Title>Backup and restore</Title>
           <Body>Uninstalling Forge or losing this phone can erase its local database. Save a JSON backup somewhere you can access again. CSV is for workout spreadsheets.</Body>
           <Row><Button primary disabled={transferring} label="Export JSON backup" onPress={()=>share('json')}/>

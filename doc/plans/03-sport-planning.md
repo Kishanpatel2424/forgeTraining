@@ -1,5 +1,7 @@
 # 03 · Plan suggestions and sport rules
 
+Use the [Phase 2 UI architecture and review checklist](../PHASE-2-UI-ARCHITECTURE.md) when implementing the calendar, sport setup, and replan screens.
+
 Build on the approved calendar in [plan 02](02-typed-schedule.md). Follow the [research plan](../RESEARCH-AND-IMPLEMENTATION-PLAN.md) for evidence, limitations, and sport-specific defaults.
 
 | Change | Scope | Acceptance test |

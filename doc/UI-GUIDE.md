@@ -1,5 +1,7 @@
 # Forge mobile UI guide
 
+For calendar suggestions and sport-planning changes, see the [Phase 2 UI architecture and review checklist](PHASE-2-UI-ARCHITECTURE.md).
+
 The shared React Native UI uses separate StyleSheet modules for Android and iOS.
 
 | Need | Use |

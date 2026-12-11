@@ -20,6 +20,7 @@ import Learn from './Learn.jsx';
 import Schedule from './Schedule.jsx';
 import CalendarSuggestions from './CalendarSuggestions.jsx';
 import Cricket from './Cricket.jsx';
+import CrossFitBenchmarks from './CrossFitBenchmarks.jsx';
 
 const tabs=[['plan','Plan'],['benchmark','Baseline'],['log','Log'],['progress','Progress'],['more','More']];
 const fresh=()=>({status:'active',title:'Workout',notes:'',fatigue:'Normal',sets:[],targets:[],conditioning:null});
@@ -56,6 +57,7 @@ function TrainingApp() {
   const {color}=getTheme(theme);
   const cricket=records.find(r=>r.kind==='cricket-profile'&&r.id==='local');
   const bowlingSessions=records.filter(r=>r.kind==='bowling-session');
+  const crossFitAttempts=records.filter(r=>r.kind==='crossfit-attempt');
   const workouts=records.filter(r=>r.kind==='workout');
   const benchmarks=records.filter(r=>r.kind==='benchmark');
   const measurements=records.filter(r=>r.kind==='measurement');
@@ -158,8 +160,8 @@ function TrainingApp() {
   else if(page==='log')screen=<Workout workouts={workouts} selected={selected} setSelected={setSelected} onNew={startWorkout} profile={profile} put={put}/>;
   else if(page==='progress')screen=<Progress workouts={workouts} profile={profile} onBench={()=>change('benchmark')}/>;
   else if(page==='more')screen=<>
-    <Row><Button label="Settings" selected={more==='settings'} onPress={()=>setMore('settings')}/><Button label="Cricket" selected={more==='cricket'} onPress={()=>setMore('cricket')}/><Button label="Research & nutrition" selected={more==='learn'} onPress={()=>setMore('learn')}/></Row>
-    {more==='cricket'?<Cricket profile={cricket} sessions={bowlingSessions} put={put}/>:more==='learn'?<Learn profile={profile} measurements={measurements} put={put}/>:<>
+    <Row><Button label="Settings" selected={more==='settings'} onPress={()=>setMore('settings')}/><Button label="Cricket" selected={more==='cricket'} onPress={()=>setMore('cricket')}/><Button label="CrossFit benchmarks" selected={more==='crossfit'} onPress={()=>setMore('crossfit')}/><Button label="Research & nutrition" selected={more==='learn'} onPress={()=>setMore('learn')}/></Row>
+    {more==='crossfit'?<CrossFitBenchmarks attempts={crossFitAttempts} put={put}/>:more==='cricket'?<Cricket profile={cricket} sessions={bowlingSessions} put={put}/>:more==='learn'?<Learn profile={profile} measurements={measurements} put={put}/>:<>
       <Hero title="Settings & backup"><Body muted>Core features work offline. Workouts and measurements are saved on this device.</Body></Hero>
       {profileRecord&&<Card><Choice label="Appearance" values={themeChoices} value={themeId(theme)}
         onChange={next=>{

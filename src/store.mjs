@@ -1,6 +1,7 @@
+import {scheduleIssue} from './schedule-input.mjs';
 import {isTheme} from './themes.mjs';
 import {validWorkoutTimer} from './workout-timer.mjs';
-import {isCalendarDate as date, validEntries, validTimeZone} from './calendar.mjs';
+import {isCalendarDate as date, validEntries, validTimeZone, weekStart} from './calendar.mjs';
 
 // The schema only changes inside versioned migrations. Opening an existing
 // database does not write or seed any data.
@@ -114,6 +115,31 @@ export async function openStore(db) {
       await db.withExclusiveTransactionAsync(async tx=>{
         if (!await tx.getFirstAsync('SELECT 1 FROM records WHERE kind=? AND id=?',
           ['schedule',record.data.templateId])) throw new Error('Save the recurring schedule first.');
+        await write(tx,record);
+      });
+    },
+    async approveSchedule({scope,templateId,timeZone,day,targetWeek,entries,expectedTemplate,expectedOverride}) {
+      if (!['recurring','week'].includes(scope) || !date(day) ||
+          scope==='week' && (!date(targetWeek) || weekStart(targetWeek)!==targetWeek))
+        throw new Error('Select a valid schedule scope and week.');
+      const issue=scheduleIssue(entries);
+      if(issue)throw new Error(issue);
+      const approved=entries.map(({type,weekday,startMinute,minutes})=>({type,weekday,startMinute,minutes}));
+      const overrideId=templateId+':'+targetWeek;
+      const recurring=scope==='recurring';
+      const record=recurring?
+        {kind:'schedule',id:templateId,day,data:{timeZone,entries:approved}}:
+        {kind:'schedule-override',id:overrideId,day:targetWeek,data:{templateId,entries:approved}};
+      if(!validRecord(record))throw new Error('Check the schedule details.');
+      await db.withExclusiveTransactionAsync(async tx=>{
+        const get=(kind,id)=>tx.getFirstAsync('SELECT day,payload FROM records WHERE kind=? AND id=?',[kind,id]);
+        const matches=(saved,expected)=>!saved?!expected:
+          !!expected&&saved.day===expected.day&&saved.payload===JSON.stringify(expected.data);
+        const template=await get('schedule',templateId);
+        const override=recurring?null:await get('schedule-override',overrideId);
+        if(!matches(template,expectedTemplate)||(!recurring&&!matches(override,expectedOverride)))
+          throw new Error('The approved schedule changed. Reopen the editor to review the latest version.');
+        if(!recurring&&!template)throw new Error('Approve a recurring schedule first.');
         await write(tx,record);
       });
     },

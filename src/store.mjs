@@ -1,3 +1,4 @@
+import {validEffortTarget,validSessionEffort} from './session-effort.mjs';
 import {validDailyActivity} from './daily-activity.mjs';
 import {validLiftProgram,validLiftSnapshot} from './lift-program.mjs';
 import {validCrossFitAttempt} from './crossfit.mjs';
@@ -85,12 +86,15 @@ function validRecord(r) {
     case 'measurement': return number(v.kg,0.1,700);
     case 'plan': return /^[0-6]$/.test(r.id) && named(v.title) && (v.rest === true || named(v.purpose,500)) &&
       Array.isArray(v.moves) && v.moves.length <= 20 && typeof v.rest === 'boolean' && conditionIsValid(v.conditioning) &&
+      (v.effortTarget==null||!v.rest&&validEffortTarget(v.effortTarget,v.conditioning)) &&
       v.moves.every(m=>m && named(m.name) && string(m.pattern,40) && integer(m.sets,1,12) &&
         integer(m.min,1,100) && integer(m.max,m.min,100) && integer(m.rest,0,900) && integer(m.target,1,8) && optional(m.kg));
     case 'workout': return named(v.title) && oneOf(v.fatigue,['Low','Normal','High']) && string(v.notes) &&
       oneOf(v.status,['active','complete']) && Array.isArray(v.sets) && v.sets.length <= 300 && v.sets.every(setIsValid) &&
       (v.status==='active'||v.sets.length>0) && conditionIsValid(v.conditioning) &&
       (v.timer==null||v.status==='active'&&validWorkoutTimer(v.timer)) &&
+      (v.effortTarget===undefined||validEffortTarget(v.effortTarget,v.conditioning)) &&
+      (v.sessionEffort===undefined||v.status==='complete'&&validSessionEffort(v.sessionEffort,v.conditioning)) &&
       (v.liftProgram===undefined||validLiftSnapshot(v.liftProgram)) &&
       (v.targets===undefined||Array.isArray(v.targets)&&v.targets.every(x=>named(x))) &&
       (v.prescription===undefined||Array.isArray(v.prescription)&&v.prescription.length<=20&&v.prescription.every(m=>
@@ -99,14 +103,15 @@ function validRecord(r) {
   }
 }
 export function validateBackup(backup) {
-  if (!backup || backup.format !== 'forge-mobile' || ![1,2,3,4,5,6].includes(backup.version) || !Array.isArray(backup.records) ||
+  if (!backup || backup.format !== 'forge-mobile' || ![1,2,3,4,5,6,7].includes(backup.version) || !Array.isArray(backup.records) ||
       backup.records.length > 25000 || !backup.records.every(validRecord)) return false;
   const keys = backup.records.map(record=>JSON.stringify([record.kind,record.id]));
   const templates = new Set(backup.records.filter(r=>r.kind==='schedule').map(r=>r.id));
   return new Set(keys).size === keys.length && backup.records.every(record=>
-    ([originalKinds,calendarKinds,cricketKinds,benchmarkKinds,liftKinds,kinds][backup.version-1].includes(record.kind)) &&
+    ([originalKinds,calendarKinds,cricketKinds,benchmarkKinds,liftKinds,kinds,kinds][backup.version-1].includes(record.kind)) &&
     (record.kind!=='schedule-override' || templates.has(record.data.templateId)) &&
-    (backup.version>=5||record.kind!=='workout'||record.data.liftProgram===undefined));
+    (backup.version>=5||record.kind!=='workout'||record.data.liftProgram===undefined) &&
+    (backup.version>=7||!hasEffort(record)));
 }
 const write = (db,r) => db.runAsync(insert,[r.kind,r.id,r.day,JSON.stringify(r.data)]);
 
@@ -172,5 +177,7 @@ export async function openStore(db) {
     },
   };
 }
-export const backupOf = records => ({format:'forge-mobile',version:records.some(record=>record.kind==='daily-activity')?6:records.some(record=>record.kind==='lift-program'||record.kind==='workout'&&record.data.liftProgram!==undefined)?5:records.some(record=>record.kind==='crossfit-attempt')?4:records.some(record=>!calendarKinds.includes(record.kind))?3:2,records});
+const hasEffort=record=>(record.kind==='workout'||record.kind==='plan')&&
+  (record.data.effortTarget!=null||record.data.sessionEffort!==undefined);
+export const backupOf = records => ({format:'forge-mobile',version:records.some(hasEffort)?7:records.some(record=>record.kind==='daily-activity')?6:records.some(record=>record.kind==='lift-program'||record.kind==='workout'&&record.data.liftProgram!==undefined)?5:records.some(record=>record.kind==='crossfit-attempt')?4:records.some(record=>!calendarKinds.includes(record.kind))?3:2,records});
 export const comparable = (a,b) => a.type===b.type && a.distance===b.distance && a.variation===b.variation;

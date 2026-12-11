@@ -2,6 +2,8 @@ import React,{useState} from 'react';
 import {Alert} from 'react-native';
 import {Body,Button,Card,Choice,Hero,Input,Row,Title} from './ui.jsx';
 import {choices,dayNames,recommend,toDisplay,toKg,today,week} from './training.mjs';
+import {effortScopes,validEffortTarget} from './session-effort.mjs';
+import {PlannedEffort} from './SessionEffort.jsx';
 
 export function Preferences({profile,onSave}) {
   const [form,setForm]=useState(profile);
@@ -32,7 +34,16 @@ function Editor({workout,profile,save,cancel}) {
     const moves=form.moves.map(({load,...m})=>({...m,name:m.name.trim(),sets:Number(m.sets),min:Number(m.min),max:Number(m.max),
       rest:Number(m.rest),target:Number(m.target),kg:String(load).trim()===''?null:toKg(Number(String(load).replace(',','.')),profile.unit)}));
     const conditioning=form.conditioning?{...form.conditioning,minutes:Number(form.conditioning.minutes)}:null;
-    await save({...form,moves,conditioning,title:form.title.trim(),purpose:form.rest?'':form.purpose});
+    let effortTarget;
+    if(form.effortTarget){
+      const {scope,min,max}=form.effortTarget;
+      effortTarget={scope,min:min===''?NaN:Number(min),max:max===''?NaN:Number(max)};
+      if(!validEffortTarget(effortTarget,conditioning)){
+        Alert.alert('Check planned effort','Enter a range from 0 to 10. WOD targets require a conditioning block.');
+        return;
+      }
+    }
+    await save({...form,moves,conditioning,effortTarget,title:form.title.trim(),purpose:form.rest?'':form.purpose});
   }
   return <Card>
     <Title>Edit training day</Title>
@@ -53,6 +64,14 @@ function Editor({workout,profile,save,cancel}) {
       <Input label="Instructions" value={form.conditioning.text} onChange={x=>condition('text',x)} maxLength={400}/>
       <Button label="Remove conditioning" onPress={()=>field('conditioning',null)}/>
     </Card>:<Button label="Add conditioning" onPress={()=>field('conditioning',{title:'Timed circuit',minutes:6,text:'Alternate 30 seconds brisk and 30 seconds easy.'})}/>}
+    {form.effortTarget?<Card>
+      <Title>Planned effort</Title>
+      <Choice label="Applies to" values={form.conditioning?effortScopes:[effortScopes[1]]} value={form.effortTarget.scope}
+        onChange={scope=>field('effortTarget',{...form.effortTarget,scope})}/>
+      <Input label="Minimum effort (0–10)" value={form.effortTarget.min} numeric onChange={min=>field('effortTarget',{...form.effortTarget,min})}/>
+      <Input label="Maximum effort (0–10)" value={form.effortTarget.max} numeric onChange={max=>field('effortTarget',{...form.effortTarget,max})}/>
+      <Button label="Remove effort target" onPress={()=>field('effortTarget',undefined)}/>
+    </Card>:<Button label="Add planned effort" onPress={()=>field('effortTarget',{scope:form.conditioning?'wod':'session',min:'',max:''})}/>}
     <Row><Button primary label="Save changes" onPress={commit}/><Button label="Cancel" onPress={cancel}/></Row>
   </Card>;
 }
@@ -70,7 +89,7 @@ export function Plan({profile,plans,workouts,put,onStart,onBench}) {
   const start=light=>{
     const moves=workout.moves.filter((_,i)=>!skipped.includes(i)).map(m=>({...m,sets:Math.max(1,m.sets-(light?1:0)),kg:recommend(m,recent,profile.unit).kg}));
     if(!moves.length&&(!workout.conditioning||light)){Alert.alert('Choose an exercise or conditioning block');return;}
-    onStart({...workout,moves,conditioning:light?null:workout.conditioning});
+    onStart({...workout,moves,conditioning:light?null:workout.conditioning,effortTarget:light?undefined:workout.effortTarget});
   };
   return <>
     <Hero title="Your training week"><Body muted>{profile.days} planned training days · around {profile.minutes} minutes each</Body>
@@ -83,6 +102,7 @@ export function Plan({profile,plans,workouts,put,onStart,onBench}) {
         <Title>{dayNames[day]} · {workout.title}</Title>
         {workout.rest?<Body muted>Rest or take an easy walk. Resume hard training when recovered.</Body>:<>
           <Body>{workout.purpose}</Body>
+          <PlannedEffort target={workout.effortTarget}/>
           <Body muted>Warm-up · 4–6 minutes easy movement, then 1–2 light practice sets before the first lift.</Body>
           {tired&&<Body muted>High fatigue last session. Try fewer sets, a lighter load, or a rest day.</Body>}
           {workout.moves.map((move,index)=>{

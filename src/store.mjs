@@ -1,3 +1,4 @@
+import {validDailyActivity} from './daily-activity.mjs';
 import {validLiftProgram,validLiftSnapshot} from './lift-program.mjs';
 import {validCrossFitAttempt} from './crossfit.mjs';
 import {validBowlingSession,validCricketRole} from './cricket.mjs';
@@ -12,7 +13,8 @@ const originalKinds = ['profile','benchmark','plan','workout','measurement'];
 const calendarKinds = [...originalKinds,'schedule','schedule-override'];
 const cricketKinds = [...calendarKinds,'cricket-profile','bowling-session'];
 const benchmarkKinds = [...cricketKinds,'crossfit-attempt'];
-const kinds = [...benchmarkKinds,'lift-program'];
+const liftKinds = [...benchmarkKinds,'lift-program'];
+const kinds = [...liftKinds,'daily-activity'];
 const extendKinds = allowed => `ALTER TABLE records RENAME TO records_previous;
     CREATE TABLE records (
       kind TEXT NOT NULL CHECK (kind IN (${allowed.map(kind=>"'"+kind+"'").join(',')})),
@@ -37,6 +39,7 @@ const migrations = [
   extendKinds(calendarKinds),
   extendKinds(cricketKinds),
   extendKinds(benchmarkKinds),
+  extendKinds(liftKinds),
   extendKinds(kinds),
 ];
 const insert = `INSERT INTO records(kind,id,day,payload) VALUES (?,?,?,?)
@@ -68,6 +71,7 @@ function validRecord(r) {
     case 'schedule': return named(r.id) && validTimeZone(v.timeZone) && validEntries(v.entries);
     case 'schedule-override': return named(v.templateId) && r.id === v.templateId+':'+r.day &&
       new Date(r.day+'T00:00:00.000Z').getUTCDay() === 1 && validEntries(v.entries);
+    case 'daily-activity': return r.id===r.day&&validDailyActivity(v);
     case 'lift-program': return r.id==='local'&&validLiftProgram(v);
     case 'crossfit-attempt': return validCrossFitAttempt(v);
     case 'cricket-profile': return r.id==='local'&&validCricketRole(v.role);
@@ -95,14 +99,14 @@ function validRecord(r) {
   }
 }
 export function validateBackup(backup) {
-  if (!backup || backup.format !== 'forge-mobile' || ![1,2,3,4,5].includes(backup.version) || !Array.isArray(backup.records) ||
+  if (!backup || backup.format !== 'forge-mobile' || ![1,2,3,4,5,6].includes(backup.version) || !Array.isArray(backup.records) ||
       backup.records.length > 25000 || !backup.records.every(validRecord)) return false;
   const keys = backup.records.map(record=>JSON.stringify([record.kind,record.id]));
   const templates = new Set(backup.records.filter(r=>r.kind==='schedule').map(r=>r.id));
   return new Set(keys).size === keys.length && backup.records.every(record=>
-    ([originalKinds,calendarKinds,cricketKinds,benchmarkKinds,kinds][backup.version-1].includes(record.kind)) &&
+    ([originalKinds,calendarKinds,cricketKinds,benchmarkKinds,liftKinds,kinds][backup.version-1].includes(record.kind)) &&
     (record.kind!=='schedule-override' || templates.has(record.data.templateId)) &&
-    (backup.version===5||record.kind!=='workout'||record.data.liftProgram===undefined));
+    (backup.version>=5||record.kind!=='workout'||record.data.liftProgram===undefined));
 }
 const write = (db,r) => db.runAsync(insert,[r.kind,r.id,r.day,JSON.stringify(r.data)]);
 
@@ -168,5 +172,5 @@ export async function openStore(db) {
     },
   };
 }
-export const backupOf = records => ({format:'forge-mobile',version:records.some(record=>record.kind==='lift-program'||record.kind==='workout'&&record.data.liftProgram!==undefined)?5:records.some(record=>record.kind==='crossfit-attempt')?4:records.some(record=>!calendarKinds.includes(record.kind))?3:2,records});
+export const backupOf = records => ({format:'forge-mobile',version:records.some(record=>record.kind==='daily-activity')?6:records.some(record=>record.kind==='lift-program'||record.kind==='workout'&&record.data.liftProgram!==undefined)?5:records.some(record=>record.kind==='crossfit-attempt')?4:records.some(record=>!calendarKinds.includes(record.kind))?3:2,records});
 export const comparable = (a,b) => a.type===b.type && a.distance===b.distance && a.variation===b.variation;

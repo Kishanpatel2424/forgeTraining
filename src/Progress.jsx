@@ -8,7 +8,7 @@ const labelOf=key=>JSON.parse(key).filter(Boolean).join(' · ');
 const caption=r=>r.day+' · '+r.data.title;
 const metrics=[['volume','Volume load'],['reps','Reps at fixed load'],['load','Load at fixed reps']];
 
-export default function Progress({workouts,profile,onBench}) {
+export default function Progress({workouts,profile,activityRecords,put,onBench}) {
   const [move,setMove]=useState('');
   const [metric,setMetric]=useState('volume');
   const [fixed,setFixed]=useState(null);
@@ -50,7 +50,7 @@ export default function Progress({workouts,profile,onBench}) {
     <Hero title="Training progress"><Body muted>{done.length} completed workouts</Body>
       <Button label="Benchmark results" onPress={onBench}/>
     </Hero>
-    <DailyActivity workouts={workouts} target={profile.days}/>
+    <DailyActivity workouts={workouts} target={profile.days} records={activityRecords} put={put}/>
     <Card>
       <Title>Exercise trends</Title>
       {keys.length>0&&<>

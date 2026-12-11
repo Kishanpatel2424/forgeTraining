@@ -60,6 +60,7 @@ function TrainingApp() {
   const bowlingSessions=records.filter(r=>r.kind==='bowling-session');
   const crossFitAttempts=records.filter(r=>r.kind==='crossfit-attempt');
   const liftProgram=records.find(r=>r.kind==='lift-program'&&r.id==='local');
+  const dailyActivity=records.filter(r=>r.kind==='daily-activity');
   const workouts=records.filter(r=>r.kind==='workout');
   const benchmarks=records.filter(r=>r.kind==='benchmark');
   const measurements=records.filter(r=>r.kind==='measurement');
@@ -161,7 +162,7 @@ function TrainingApp() {
     <Button label="Retry database" onPress={()=>{setFailure('');retry(attempt=>attempt+1);}}/></>:<ActivityIndicator color={color.accent}/>}</Hero>;
   else if(page==='benchmark')screen=<Benchmarks records={benchmarks} put={put} onDone={()=>change('plan')}/>;
   else if(page==='log')screen=<Workout workouts={workouts} selected={selected} setSelected={setSelected} onNew={startWorkout} profile={profile} put={put}/>;
-  else if(page==='progress')screen=<Progress workouts={workouts} profile={profile} onBench={()=>change('benchmark')}/>;
+  else if(page==='progress')screen=<Progress workouts={workouts} profile={profile} activityRecords={dailyActivity} put={put} onBench={()=>change('benchmark')}/>;
   else if(page==='more'){
     const screens=[
       {id:'settings',label:'Settings',render:()=><>

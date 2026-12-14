@@ -53,7 +53,7 @@ test('benchmarks, workout entries, profile, plan and measurements persist withou
   assert.equal(rows.length,5);
   assert.equal(rows.find(r=>r.id==='w1').data.sets.length,2);
   assert.equal(rows.find(r=>r.id==='w1').data.status,'complete');
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,7);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,8);
   db.close();
 });
 test('version-two databases upgrade without losing workouts or any benchmark type',async t=>{
@@ -76,7 +76,7 @@ test('version-two databases upgrade without losing workouts or any benchmark typ
   db.close();
   db=adapter(path);
   let store=await openStore(db);
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,7);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,8);
   for(const record of [workout,...benchmarks])assert.deepEqual((await store.list()).find(r=>r.id===record.id),record);
   await store.put(schedule);
   await store.put(override);
@@ -360,4 +360,54 @@ test('scoped effort preserves separate ratings and prescriptions across SQLite r
   await store.restore(JSON.parse(JSON.stringify(backup)));
   assert.deepEqual(await store.list(),records);
   db.close();
+});
+
+import {buildPrompt,localDay} from '../src/ai-prompt.mjs';
+import {parseDraft,toWorkout} from '../src/ai-import.mjs';
+import {shiftCalendarDay} from '../src/session-allocation.mjs';
+test('reviewed dates survive reopening and backup without changing weekly plans',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  const start=localDay();
+  const [a]=parseDraft(buildPrompt({profile:defaults},{profile:true},start).split('\n')[1]);
+  const b={...a,date:shiftCalendarDay(start,1)};
+  await store.put(plan);
+  await assert.rejects(store.approveDraft([a]));
+  await assert.rejects(store.put({kind:'dated-plan',day:start,id:start,data:a}));
+  await assert.rejects(store.approveDraft([a,{...b,minutes:5}],true));
+  assert.deepEqual(await store.list(),[plan]);
+  await store.approveDraft([a,b],true);
+  db.close();
+  db=adapter(path);store=await openStore(db);
+  const rows=await store.list();
+  assert.equal(rows.length,3);
+  assert.deepEqual(rows.find(r=>r.kind==='plan'),plan);
+  const saved=backupOf(rows);
+  assert.equal(saved.version,9);
+  assert.equal(validateBackup({...saved,version:8}),false);
+  await store.removeDraft(start);
+  await assert.rejects(store.approveDraft([a,b],true));
+  assert.equal((await store.list()).length,2);
+  await store.restore(saved);
+  assert.deepEqual(await store.list(),rows);
+  assert.equal(toWorkout(a).moves[0].target,a.strength[0].rir);
+  await store.removeDraft(start);
+  await store.put({...profile,data:{...defaults,equipment:[]}});
+  await assert.rejects(store.approveDraft([a],true));
+  db.close();
+});
+
+test('schema seven upgrade retains existing records and supports dated imports',async t=>{
+  const db=adapter(fixture(t));
+  t.after(()=>db.close());
+  await db.execAsync(`CREATE TABLE records(kind TEXT,id TEXT,day TEXT,payload TEXT,PRIMARY KEY(kind,id));
+    CREATE INDEX records_kind_day ON records(kind,day DESC,id DESC);
+    PRAGMA user_version=7;`);
+  await db.runAsync('INSERT INTO records VALUES(?,?,?,?)',[workout.kind,workout.id,workout.day,JSON.stringify(workout.data)]);
+  const store=await openStore(db);
+  assert.deepEqual(await store.list(),[workout]);
+  const start=shiftCalendarDay(localDay(),1);
+  const sessions=parseDraft(buildPrompt({profile:defaults},{},start).split('\n')[1]);
+  await store.approveDraft(sessions,true);
+  assert.equal((await store.list()).length,2);
 });

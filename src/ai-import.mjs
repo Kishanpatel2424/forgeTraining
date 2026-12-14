@@ -68,3 +68,10 @@ export function problems(sessions,context,start=localDay(context.schedule)){
   }
   return issues;
 }
+
+export function toWorkout(s){
+  return {title:s.title,purpose:'Reviewed training suggestion',estimatedMinutes:s.minutes,warmupMinutes:5,
+    moves:s.strength.map(({name,sets,reps,rest,rir})=>({name,sets,min:reps,max:reps,rest,target:rir,kg:null})),
+    conditioning:s.conditioning?{title:s.conditioning.name,minutes:s.conditioning.minutes,
+      text:s.conditioning.name+' for '+s.conditioning.minutes+' minutes. Log actual time.'}:null};
+}

@@ -1,3 +1,5 @@
+import {validSession,parseDraft,problems} from './ai-import.mjs';
+import {defaults} from './training.mjs';
 import {validActualEffort,validEffortTarget,validPlannedEffort,validSessionEffort} from './session-effort.mjs';
 import {validDailyActivity} from './daily-activity.mjs';
 import {validLiftProgram,validLiftSnapshot} from './lift-program.mjs';
@@ -15,7 +17,8 @@ const calendarKinds = [...originalKinds,'schedule','schedule-override'];
 const cricketKinds = [...calendarKinds,'cricket-profile','bowling-session'];
 const benchmarkKinds = [...cricketKinds,'crossfit-attempt'];
 const liftKinds = [...benchmarkKinds,'lift-program'];
-const kinds = [...liftKinds,'daily-activity'];
+const activityKinds = [...liftKinds,'daily-activity'];
+const kinds = [...activityKinds,'dated-plan'];
 const extendKinds = allowed => `ALTER TABLE records RENAME TO records_previous;
     CREATE TABLE records (
       kind TEXT NOT NULL CHECK (kind IN (${allowed.map(kind=>"'"+kind+"'").join(',')})),
@@ -41,6 +44,7 @@ const migrations = [
   extendKinds(cricketKinds),
   extendKinds(benchmarkKinds),
   extendKinds(liftKinds),
+  extendKinds(activityKinds),
   extendKinds(kinds),
 ];
 const insert = `INSERT INTO records(kind,id,day,payload) VALUES (?,?,?,?)
@@ -72,6 +76,7 @@ function validRecord(r) {
     case 'schedule': return named(r.id) && validTimeZone(v.timeZone) && validEntries(v.entries);
     case 'schedule-override': return named(v.templateId) && r.id === v.templateId+':'+r.day &&
       new Date(r.day+'T00:00:00.000Z').getUTCDay() === 1 && validEntries(v.entries);
+    case 'dated-plan': return r.id===r.day&&validSession(v)&&v.date===r.day;
     case 'daily-activity': return r.id===r.day&&validDailyActivity(v);
     case 'lift-program': return r.id==='local'&&validLiftProgram(v);
     case 'crossfit-attempt': return validCrossFitAttempt(v);
@@ -106,12 +111,12 @@ function validRecord(r) {
   }
 }
 export function validateBackup(backup) {
-  if (!backup || backup.format !== 'forge-mobile' || ![1,2,3,4,5,6,7,8].includes(backup.version) || !Array.isArray(backup.records) ||
+  if (!backup || backup.format !== 'forge-mobile' || ![1,2,3,4,5,6,7,8,9].includes(backup.version) || !Array.isArray(backup.records) ||
       backup.records.length > 25000 || !backup.records.every(validRecord)) return false;
   const keys = backup.records.map(record=>JSON.stringify([record.kind,record.id]));
   const templates = new Set(backup.records.filter(r=>r.kind==='schedule').map(r=>r.id));
   return new Set(keys).size === keys.length && backup.records.every(record=>
-    ([originalKinds,calendarKinds,cricketKinds,benchmarkKinds,liftKinds,kinds,kinds,kinds][backup.version-1].includes(record.kind)) &&
+    ([originalKinds,calendarKinds,cricketKinds,benchmarkKinds,liftKinds,activityKinds,activityKinds,activityKinds,kinds][backup.version-1].includes(record.kind)) &&
     (record.kind!=='schedule-override' || templates.has(record.data.templateId)) &&
     (backup.version>=5||record.kind!=='workout'||record.data.liftProgram===undefined) &&
     (backup.version>=7||!hasEffort(record)) &&
@@ -136,6 +141,7 @@ export async function openStore(db) {
         .map(({kind,id,day,data})=>({kind,id,day,data}));
     },
     async put(record) {
+      if(record?.kind==='dated-plan')throw Error('Review the draft before saving.');
       if (!validRecord(record)) throw new Error('Check the values in this entry.');
       if (record.kind!=='schedule-override') {
         await write(db,record);
@@ -172,6 +178,28 @@ export async function openStore(db) {
         await write(tx,record);
       });
     },
+    async approveDraft(input,approved=false) {
+      if(approved!==true)throw Error('Approval required.');
+      const sessions=parseDraft(JSON.stringify({sessions:input}));
+      await db.withExclusiveTransactionAsync(async tx=>{
+        const rows=(await tx.getAllAsync("SELECT kind,id,day,payload FROM records WHERE kind IN ('profile','schedule','schedule-override','workout','dated-plan')"))
+          .map(({kind,id,day,payload})=>({kind,id,day,data:kind==='workout'?null:JSON.parse(payload)}));
+        const byKind=kind=>rows.filter(r=>r.kind===kind);
+        const context={profile:byKind('profile')[0]?.data??defaults,
+          schedule:byKind('schedule').find(r=>r.id==='local'),overrides:byKind('schedule-override'),
+          workouts:byKind('workout')};
+        const issues=problems(sessions,context);
+        if(issues.length)throw Error(issues.join('\n'));
+        for(const data of sessions){
+          if(byKind('dated-plan').some(r=>r.day===data.date))throw Error('A saved plan already exists for '+data.date);
+          await write(tx,{kind:'dated-plan',day:data.date,id:data.date,data});
+        }
+      });
+    },
+    async removeDraft(day){
+      if(!date(day))throw Error('Invalid date');
+      await db.runAsync("DELETE FROM records WHERE kind='dated-plan' AND id=?",[day]);
+    },
     async restore(backup) {
       if (!validateBackup(backup)) throw new Error('Choose a valid Forge mobile JSON backup.');
       await db.withExclusiveTransactionAsync(async tx => {
@@ -185,5 +213,5 @@ const hasEffort=record=>(record.kind==='workout'||record.kind==='plan')&&
   (record.data.effortTarget!=null||record.data.sessionEffort!==undefined);
 const hasScopedEffort=record=>record.kind==='workout'&&
   (record.data.plannedEffort!==undefined||record.data.actualEffort!==undefined);
-export const backupOf = records => ({format:'forge-mobile',version:records.some(hasScopedEffort)?8:records.some(hasEffort)?7:records.some(record=>record.kind==='daily-activity')?6:records.some(record=>record.kind==='lift-program'||record.kind==='workout'&&record.data.liftProgram!==undefined)?5:records.some(record=>record.kind==='crossfit-attempt')?4:records.some(record=>!calendarKinds.includes(record.kind))?3:2,records});
+export const backupOf = records => ({format:'forge-mobile',version:records.some(r=>r.kind==='dated-plan')?9:records.some(hasScopedEffort)?8:records.some(hasEffort)?7:records.some(record=>record.kind==='daily-activity')?6:records.some(record=>record.kind==='lift-program'||record.kind==='workout'&&record.data.liftProgram!==undefined)?5:records.some(record=>record.kind==='crossfit-attempt')?4:records.some(record=>!calendarKinds.includes(record.kind))?3:2,records});
 export const comparable = (a,b) => a.type===b.type && a.distance===b.distance && a.variation===b.variation;

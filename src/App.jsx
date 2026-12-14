@@ -88,6 +88,16 @@ function TrainingApp() {
       return false;
     }
   });
+  function updateDraft(operation){
+    return queue(async()=>{
+      try{
+        await operation(database);
+        setRecords(await database.list());
+        setNotice('Updated on this device.');
+        return true;
+      }catch(error){Alert.alert('Plan unchanged',error.message);return false;}
+    });
+  }
   function updateProfile(changes) {
     return put(async ()=>{
       const saved=(await database.list()).find(record=>record.kind==='profile');
@@ -114,7 +124,7 @@ function TrainingApp() {
       Alert.alert('Could not approve schedule',error.message);
     }
   });
-  async function startWorkout(plan) {
+  async function startWorkout(plan,workoutDay=today()) {
     if(starting.current)return;
     starting.current=true;
     try {
@@ -123,7 +133,7 @@ function TrainingApp() {
         targets:[...plan.moves.map(m=>m.name),...(plan.conditioning?[plan.conditioning.title]:[])],
         ...(plan.liftProgram?{liftProgram:plan.liftProgram}:{}),
         ...snapshot(plan)}:fresh();
-      if(await put({kind:'workout',id:workoutId,day:today(),data})){setSelected(workoutId);change('log');}
+      if(await put({kind:'workout',id:workoutId,day:workoutDay,data})){setSelected(workoutId);change('log');}
     } finally {starting.current=false;}
   }
   async function share(format) {
@@ -170,7 +180,10 @@ function TrainingApp() {
   else if(page==='progress')screen=<Progress workouts={workouts} profile={profile} activityRecords={dailyActivity} put={put} onBench={()=>change('benchmark')}/>;
   else if(page==='more'){
     const screens=[
-      {id:'ai',label:'AI planner',render:()=><AiPlanner profile={profile} schedule={schedule} overrides={overrides} workouts={workouts} benchmarks={benchmarks}/>},
+      {id:'ai',label:'AI planner',render:()=><AiPlanner profile={profile} schedule={schedule} overrides={overrides} workouts={workouts} benchmarks={benchmarks}
+        saved={records.filter(r=>r.kind==='dated-plan')} onStart={startWorkout}
+        onApprove={sessions=>updateDraft(db=>db.approveDraft(sessions,true))}
+        onRemove={day=>updateDraft(db=>db.removeDraft(day))}/>},
       {id:'settings',label:'Settings',render:()=><>
         <Hero title="Settings & backup"><Body muted>Core features work offline. Workouts and measurements are saved on this device.</Body></Hero>
         {profileRecord&&<Card><Choice label="Appearance" values={themeChoices} value={themeId(theme)}

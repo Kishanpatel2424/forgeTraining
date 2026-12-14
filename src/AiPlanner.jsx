@@ -1,3 +1,4 @@
+import AiImport from './AiImport.jsx';
 import React,{useState} from 'react';
 import {Alert} from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -29,5 +30,6 @@ export default function AiPlanner(context){
         <Button primary label="Copy prompt" onPress={copy}/>
       </>}
     </Card>
+    <AiImport context={context}/>
   </>;
 }

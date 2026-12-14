@@ -1,3 +1,4 @@
+import AiPlanner from './AiPlanner.jsx';
 import {snapshot} from './workout-review.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert} from 'react-native';
@@ -169,6 +170,7 @@ function TrainingApp() {
   else if(page==='progress')screen=<Progress workouts={workouts} profile={profile} activityRecords={dailyActivity} put={put} onBench={()=>change('benchmark')}/>;
   else if(page==='more'){
     const screens=[
+      {id:'ai',label:'AI planner',render:()=><AiPlanner profile={profile} schedule={schedule} overrides={overrides} workouts={workouts} benchmarks={benchmarks}/>},
       {id:'settings',label:'Settings',render:()=><>
         <Hero title="Settings & backup"><Body muted>Core features work offline. Workouts and measurements are saved on this device.</Body></Hero>
         {profileRecord&&<Card><Choice label="Appearance" values={themeChoices} value={themeId(theme)}

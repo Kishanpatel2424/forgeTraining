@@ -1,3 +1,4 @@
+import {snapshot} from './workout-review.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
@@ -120,7 +121,7 @@ function TrainingApp() {
       const data=plan?{...fresh(),title:plan.title,conditioning:plan.conditioning||null,prescription:plan.moves,
         targets:[...plan.moves.map(m=>m.name),...(plan.conditioning?[plan.conditioning.title]:[])],
         ...(plan.liftProgram?{liftProgram:plan.liftProgram}:{}),
-        ...(plan.effortTarget?{effortTarget:{...plan.effortTarget}}:{})}:fresh();
+        ...snapshot(plan)}:fresh();
       if(await put({kind:'workout',id:workoutId,day:today(),data})){setSelected(workoutId);change('log');}
     } finally {starting.current=false;}
   }

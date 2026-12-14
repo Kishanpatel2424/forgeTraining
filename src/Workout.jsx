@@ -1,3 +1,5 @@
+import {overview,recordEffort} from './workout-review.mjs';
+import {workoutEffort} from './session-effort.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert} from 'react-native';
 import {Body,Button,Card,Choice,Emphasis,Hero,Input,Row,Title} from './ui.jsx';
@@ -37,6 +39,8 @@ function Timer({timer,conditioning,rest,busy,save}) {
 
 function Editor({record,profile,put}) {
   const data=record.data;
+  const review=overview(data);
+  const [ended,setEnded]=useState(false);
   const first=data.targets?.[0];
   const loadFor=name=>toDisplay(data.prescription?.find(move=>move.name===name)?.kg,profile.unit);
   const [form,setForm]=useState(()=>blank(first,loadFor(first)));
@@ -91,6 +95,7 @@ function Editor({record,profile,put}) {
       ? {...data,sets,timer:timerAfterEntry(data,set,sets)}
       : {...data,sets};
     if(await commit(next)){
+      if(mode==='Conditioning')setEnded(true);
       setEntry(null);
       setForm(oldForm=>({...oldForm,reps:'',rir:'',form:false,notes:'',seconds:'',distance:'',rounds:'',intervals:''}));
     }
@@ -104,8 +109,18 @@ function Editor({record,profile,put}) {
   }
   return <>
     <Card>
+      <Title>{data.title}</Title>
+      {typeof data.purpose==='string'&&!!data.purpose&&<Body>{data.purpose}</Body>}
+      {review.minutes>0&&<Body muted>Estimated · {review.minutes} min</Body>}
+      {!!review.gear.length&&<Body>Lift equipment · {review.gear.join(', ')}</Body>}
+      {review.sections.map((line,i)=><Body key={i}>{line}</Body>)}
+      {Object.entries(workoutEffort(data).planned).map(([scope,target])=>
+        <PlannedEffort key={scope} target={{...target,scope:scope==='metcon'?'wod':'session'}}/>)}
+      <Body muted>Log each set or conditioning result below. Ratings are optional.</Body>
+    </Card>
+    <Card>
       <Title>{data.status==='active'?'Workout in progress':'Edit saved workout'}</Title>
-      {data.status==='active'&&<PlannedEffort target={data.effortTarget}/>}
+
       <Input label="Workout name" value={title} onChange={setTitle}/>
       <Input label="Date (YYYY-MM-DD)" value={day} onChange={setDay} maxLength={10}/>
       <Choice label="Overall fatigue" values={['Low','Normal','High']} value={fatigue} onChange={setFatigue}/>
@@ -113,7 +128,7 @@ function Editor({record,profile,put}) {
       <Button label="Save workout details" disabled={busy} onPress={()=>commit(data)}/>
     </Card>
     {data.status==='active'&&<Timer timer={data.timer} conditioning={data.conditioning} rest={target?.rest||90} busy={busy} save={timer=>commit({...data,timer})}/>}
-    {data.conditioning&&<Card><Title>{data.conditioning.title}</Title><Body>{data.conditioning.text}</Body></Card>}
+
     <Card>
       <Title>{entry===null?'Log an entry':'Edit entry '+(entry+1)}</Title>
       <Choice label="Entry type" values={['Strength','Conditioning']} value={mode} onChange={setMode}/>
@@ -153,7 +168,12 @@ function Editor({record,profile,put}) {
       </Row>)}
       {data.status==='active'&&<Button primary label="Finish workout" disabled={busy} onPress={finish}/>}
     </Card>
-    {data.status==='complete'&&<SessionEffort workout={data} busy={busy} onSave={sessionEffort=>commit({...data,sessionEffort})}/>}
+    {data.conditioning&&(ended||data.status==='complete'||workoutEffort(data).actual.metcon||
+      data.sets.some(set=>set.reps==null)?
+      <SessionEffort scope="metcon" workout={data} busy={busy} onSave={entry=>commit(recordEffort(data,'metcon',entry))}/>:
+      <Button label="End conditioning and rate effort" disabled={busy} onPress={()=>setEnded(true)}/>)}
+    {data.status==='complete'&&<SessionEffort scope="session" workout={data} busy={busy}
+      onSave={entry=>commit(recordEffort(data,'session',entry))}/>}
   </>;
 }
 export default function Workout({workouts,selected,setSelected,onNew,profile,put}) {

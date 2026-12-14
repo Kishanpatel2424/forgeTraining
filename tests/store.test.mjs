@@ -332,3 +332,32 @@ test('planned and actual effort reopen and restore independently from legacy wor
   assert.deepEqual(await store.list(),rows);
   db.close();
 });
+
+test('scoped effort preserves separate ratings and prescriptions across SQLite reopen and backup restore',async t=>{
+  const path=fixture(t);
+  let db=adapter(path),store=await openStore(db);
+  const metcon={rating:0,seconds:600,recordedAt:1000};
+  const session={rating:null,seconds:2400,recordedAt:2000};
+  const data={...workout.data,status:'complete',conditioning:{title:'Circuit',text:'Three rounds',minutes:12},
+    actualEffort:{metcon,session},plannedEffort:{metcon:{min:6,max:7},session:{min:5,max:6}}};
+  const rated={...workout,data};
+
+  await assert.rejects(store.put({...rated,data:{...data,conditioning:null}}));
+  await assert.rejects(store.put({...rated,data:{...data,status:'active'}}));
+  await assert.rejects(store.put({...rated,data:{...data,actualEffort:{metcon:{...metcon,seconds:-1}}}}));
+  await assert.rejects(store.put({...rated,data:{...data,actualEffort:{unexpected:session}}}));
+  await store.put({...rated,data:{...data,status:'active',actualEffort:{metcon}}});
+  await store.put(rated);
+  db.close();
+
+  db=adapter(path);store=await openStore(db);
+  const records=await store.list();
+  assert.deepEqual(records,[rated]);
+  const backup=backupOf(records);
+  assert.equal(backup.version,8);
+  assert.equal(validateBackup({...backup,version:7}),false);
+  await store.restore({format:'forge-mobile',version:7,records:[workout]});
+  await store.restore(JSON.parse(JSON.stringify(backup)));
+  assert.deepEqual(await store.list(),records);
+  db.close();
+});

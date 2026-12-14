@@ -75,3 +75,7 @@ export function recommend(exercise,sessions,unit){
 export const volume = sets => sets.reduce((sum,set)=>sum+(set.reps||0)*(set.kg||0),0);
 export const suitable = set => set.kg>0 && set.reps>=2 && set.reps<=10;
 export const estimated = set => set.kg*(1+set.reps/30);
+
+export function movementEquipment(name) {
+  return Object.values(moves).flat().find(([,movement])=>movement===name)?.[0];
+}

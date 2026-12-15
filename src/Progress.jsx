@@ -1,3 +1,4 @@
+import {MetricTiles} from './components/TrainingMetrics.jsx';
 import React,{useState} from 'react';
 import {Bars,Body,Button,Card,Choice,Hero,Title} from './ui.jsx';
 import {estimated,suitable,toDisplay,volume} from './training.mjs';
@@ -50,6 +51,7 @@ export default function Progress({workouts,profile,activityRecords,put,onBench})
     <Hero title="Training progress"><Body muted>{done.length} completed workouts</Body>
       <Button label="Benchmark results" onPress={onBench}/>
     </Hero>
+    <Card><Title>Training totals</Title><MetricTiles items={[{label:'Sessions',value:done.length},{label:'Strength sets',value:sets.length},{label:'Reps',value:sets.reduce((n,s)=>n+s.reps,0)}]}/></Card>
     <DailyActivity workouts={workouts} target={profile.days} records={activityRecords} put={put}/>
     <Card>
       <Title>Exercise trends</Title>

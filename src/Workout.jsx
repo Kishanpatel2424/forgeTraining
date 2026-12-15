@@ -5,6 +5,9 @@ import {Alert} from 'react-native';
 import {Body,Button,Card,Choice,Emphasis,Hero,Input,Row,Title} from './ui.jsx';
 import {toDisplay,toKg,round} from './training.mjs';
 import {remainingSeconds,startTimer,timerAfterEntry} from './workout-timer.mjs';
+import {MetricTiles,GoalTrack} from './components/TrainingMetrics.jsx';
+import FlipCounter from './components/FlipCounter.jsx';
+import {repDisplay,timerDisplay,stepReps} from './flip-counter.mjs';
 import SessionEffort,{PlannedEffort} from './SessionEffort.jsx';
 
 const blank=(name,weight='')=>({name:name||'',variation:'',weight,reps:'',rir:'',seconds:'',distance:'',rounds:'',intervals:'',notes:'',form:false});
@@ -28,7 +31,7 @@ function Timer({timer,conditioning,rest,busy,save}) {
     }else save(startTimer(kind,seconds));
   };
   return <Card><Title>{timer?.kind==='wod'?'WOD timer':'Workout timer'}</Title>
-    <Emphasis>{timer?(left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Time complete'):'Ready'}</Emphasis>
+    {timer?<><FlipCounter value={timerDisplay(left)} label="Time remaining"/>{!left&&<Body>Time complete</Body>}</>:<Emphasis>Ready</Emphasis>}
     <Row>
       <Button label={'Rest '+rest+'s'} disabled={busy} onPress={()=>start('rest',rest)}/>
       <Button label={'Start WOD · '+wodMinutes+' min'} disabled={busy} onPress={()=>start('wod',wodMinutes*60)}/>
@@ -110,6 +113,8 @@ function Editor({record,profile,put}) {
   return <>
     <Card>
       <Title>{data.title}</Title>
+      {data.status==='complete'&&<Title>Workout complete</Title>}
+      <MetricTiles items={[{label:'Saved entries',value:data.sets.length},{label:'Strength reps',value:data.sets.reduce((n,s)=>n+(s.reps||0),0)},{label:'Conditioning entries',value:data.sets.filter(s=>s.reps==null).length}]}/>
       {typeof data.purpose==='string'&&!!data.purpose&&<Body>{data.purpose}</Body>}
       {review.minutes>0&&<Body muted>Estimated · {review.minutes} min</Body>}
       {!!review.gear.length&&<Body>Lift equipment · {review.gear.join(', ')}</Body>}
@@ -141,6 +146,10 @@ function Editor({record,profile,put}) {
       <Input label="Exercise" value={form.name} onChange={x=>field('name',x)}/>
       {mode==='Strength'?<>
         <Input label={'Load ('+profile.unit+') · leave blank for bodyweight'} value={form.weight} numeric onChange={x=>field('weight',x)}/>
+        <FlipCounter value={repDisplay(form.reps)} label="Repetitions"/>
+        {target?.max>0&&<GoalTrack label="Rep target" value={/^\d{1,3}$/.test(String(form.reps))?Number(form.reps):0} total={target.max}/>}
+        {target?.sets>0&&<GoalTrack label="Sets saved" value={data.sets.filter(s=>s.name===target.name&&s.reps>0).length} total={target.sets}/>} 
+        <Row><Button label="− Rep" disabled={busy} onPress={()=>setForm(old=>({...old,reps:stepReps(old.reps,-1)}))}/><Button label="+ Rep" disabled={busy} onPress={()=>setForm(old=>({...old,reps:stepReps(old.reps,1)}))}/></Row>
         <Input label="Reps" value={form.reps} numeric onChange={x=>field('reps',x)}/>
         <Input label="Reps in reserve (optional)" value={form.rir} numeric onChange={x=>field('rir',x)}/>
         <Button label="Good form" selected={form.form} onPress={()=>field('form',!form.form)}/>

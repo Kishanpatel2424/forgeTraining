@@ -6,6 +6,7 @@ import {Body,Button,Card,Choice,Emphasis,Hero,Input,Row,Title} from './ui.jsx';
 import {toDisplay,toKg,round} from './training.mjs';
 import {remainingSeconds,startTimer,timerAfterEntry} from './workout-timer.mjs';
 import {MetricTiles,GoalTrack} from './components/TrainingMetrics.jsx';
+import ExerciseSketch from './components/ExerciseSketch.jsx';
 import FlipCounter from './components/FlipCounter.jsx';
 import {repDisplay,timerDisplay,stepReps} from './flip-counter.mjs';
 import SessionEffort,{PlannedEffort} from './SessionEffort.jsx';
@@ -146,6 +147,7 @@ function Editor({record,profile,put}) {
       <Input label="Exercise" value={form.name} onChange={x=>field('name',x)}/>
       {mode==='Strength'?<>
         <Input label={'Load ('+profile.unit+') · leave blank for bodyweight'} value={form.weight} numeric onChange={x=>field('weight',x)}/>
+        <ExerciseSketch name={form.name}/>
         <FlipCounter value={repDisplay(form.reps)} label="Repetitions"/>
         {target?.max>0&&<GoalTrack label="Rep target" value={/^\d{1,3}$/.test(String(form.reps))?Number(form.reps):0} total={target.max}/>}
         {target?.sets>0&&<GoalTrack label="Sets saved" value={data.sets.filter(s=>s.name===target.name&&s.reps>0).length} total={target.sets}/>} 

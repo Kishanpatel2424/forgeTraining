@@ -186,13 +186,16 @@ function Editor({record,profile,put}) {
   </>;
 }
 export default function Workout({workouts,selected,setSelected,onNew,profile,put}) {
+  const [query,setQuery]=useState('');
+  const [filter,setFilter]=useState('All');
+  const visible=workouts.filter(r=>(filter==='All'||r.data.status===(filter==='Active'?'active':'complete'))&&[r.data.title,r.day,...r.data.sets.map(s=>s.name)].some(v=>String(v).toLowerCase().includes(query.trim().toLowerCase())));
   const open=workouts.find(r=>r.id===selected);
   return <>
     <Hero title="Workout log"><Body muted>Each saved entry is written to SQLite immediately.</Body></Hero>
     {open?<><Button label="Back to workout history" onPress={()=>setSelected(null)}/><Editor key={open.id} record={open} profile={profile} put={put}/></>:
-      <Card><Title>Workout history</Title><Button primary label="New workout" onPress={()=>onNew(null)}/>
+      <Card><Title>Workout library & history</Title><Input label="Search workouts or exercises" value={query} onChange={setQuery}/><Choice label="Status" values={['All','Active','Completed']} value={filter} onChange={setFilter}/><Button primary label="New workout" onPress={()=>onNew(null)}/>
         {!workouts.length&&<Body muted>Saved sessions will appear here.</Body>}
-        {workouts.map(r=><Row key={r.id}><Body>{r.day} · {r.data.sets.length} entries</Body>
+        {!visible.length&&workouts.length>0&&<Body muted>No matching workouts.</Body>}{visible.map(r=><Row key={r.id}><Body>{r.day} · {r.data.sets.length} entries</Body>
           <Button label={(r.data.status==='active'?'Resume ':'Edit ')+r.data.title} onPress={()=>setSelected(r.id)}/>
         </Row>)}
       </Card>}

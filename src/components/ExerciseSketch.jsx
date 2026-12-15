@@ -1,0 +1,18 @@
+import React from 'react';
+import {View,Text,StyleSheet} from 'react-native';
+import {useTheme} from '../styles/theme-context.jsx';
+const poses={
+ squat:[[50,22,50,48],[50,48,27,66],[27,66,43,90],[50,48,72,66],[72,66,58,90],[50,30,78,32],[78,32,94,32]],
+ run:[[55,22,44,51],[44,51,70,65],[70,65,89,50],[44,51,25,72],[25,72,9,85],[53,29,72,40],[72,40,88,25],[53,29,30,38],[30,38,20,23]],
+ bench:[[22,54,65,54],[65,54,82,70],[82,70,82,91],[40,54,40,32],[40,32,40,13],[55,54,55,32],[55,32,55,13],[12,13,86,13],[12,63,70,63]],
+};
+export default function ExerciseSketch({name}){
+ const {color}=useTheme();const key=/bench press/i.test(name)?'bench':/bodyweight squat|air squat/i.test(name)?'squat':/^(run|running|sprint)(\b|$)/i.test(name)?'run':null;
+ const lines=poses[key];const head=key==='bench'?[14,54]:key==='run'?[59,13]:[50,13];
+ return <View style={[s.card,{backgroundColor:color.field}]}>
+ {lines&&<View accessible={false} style={s.canvas}>{lines.map(([x,y,a,b],i)=><View key={i} style={{position:'absolute',left:(x+a)/2-Math.hypot(a-x,b-y)/2,top:(y+b)/2-3,width:Math.hypot(a-x,b-y),height:6,borderRadius:3,backgroundColor:color.accent,transform:[{rotate:Math.atan2(b-y,a-x)+'rad'}]}}/>)}<View style={{position:'absolute',left:head[0]-9,top:head[1]-9,width:18,height:18,borderRadius:9,backgroundColor:color.ink}}/></View>}
+ <Text style={{color:color.ink,fontWeight:'700',textAlign:'center'}}>{name||'Choose an exercise'}</Text>
+ {lines&&<Text style={{color:color.muted,textAlign:'center'}}>Stylized movement sketch · not a form guide</Text>}
+ </View>;
+}
+const s=StyleSheet.create({card:{padding:12,borderRadius:16,alignItems:'center',gap:8},canvas:{width:100,height:100}});

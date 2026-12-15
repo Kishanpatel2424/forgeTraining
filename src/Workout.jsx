@@ -5,7 +5,8 @@ import {Alert} from 'react-native';
 import {Body,Button,Card,Choice,Emphasis,Hero,Input,Row,Title} from './ui.jsx';
 import {toDisplay,toKg,round} from './training.mjs';
 import {remainingSeconds,startTimer,timerAfterEntry} from './workout-timer.mjs';
-import {MetricTiles,GoalTrack} from './components/TrainingMetrics.jsx';
+import {sessionMetrics} from './dashboard-metrics.mjs';
+import {MetricTiles,GoalTrack,GoalRing} from './components/TrainingMetrics.jsx';
 import ExerciseSketch from './components/ExerciseSketch.jsx';
 import FlipCounter from './components/FlipCounter.jsx';
 import {repDisplay,timerDisplay,stepReps} from './flip-counter.mjs';
@@ -44,6 +45,7 @@ function Timer({timer,conditioning,rest,busy,save}) {
 function Editor({record,profile,put}) {
   const data=record.data;
   const review=overview(data);
+  const summary=sessionMetrics(data.sets);
   const [ended,setEnded]=useState(false);
   const first=data.targets?.[0];
   const loadFor=name=>toDisplay(data.prescription?.find(move=>move.name===name)?.kg,profile.unit);
@@ -51,6 +53,7 @@ function Editor({record,profile,put}) {
   const [entry,setEntry]=useState(null);
   const [mode,setMode]=useState(first&&first===data.conditioning?.title?'Conditioning':'Strength');
   const [details,setDetails]=useState(false);
+  const [showMetadata,setShowMetadata]=useState(false);
   const [title,setTitle]=useState(data.title);
   const [day,setDay]=useState(record.day);
   const [fatigue,setFatigue]=useState(data.fatigue);
@@ -114,7 +117,7 @@ function Editor({record,profile,put}) {
   return <>
     <Card>
       <Title>{data.title}</Title>
-      {data.status==='complete'&&<Title>Workout complete</Title>}
+      {data.status==='complete'&&<><Title>Workout complete</Title><MetricTiles items={[{label:'Strength sets',value:summary.sets},{label:'Loaded volume ('+profile.unit+')',value:toDisplay(summary.volumeKg,profile.unit)},{label:'Logged conditioning min',value:round(summary.conditioningSeconds/60)}]}/></>}
       <MetricTiles items={[{label:'Saved entries',value:data.sets.length},{label:'Strength reps',value:data.sets.reduce((n,s)=>n+(s.reps||0),0)},{label:'Conditioning entries',value:data.sets.filter(s=>s.reps==null).length}]}/>
       {typeof data.purpose==='string'&&!!data.purpose&&<Body>{data.purpose}</Body>}
       {review.minutes>0&&<Body muted>Estimated · {review.minutes} min</Body>}
@@ -126,12 +129,14 @@ function Editor({record,profile,put}) {
     </Card>
     <Card>
       <Title>{data.status==='active'?'Workout in progress':'Edit saved workout'}</Title>
+      <Button label={showMetadata?'Hide workout details':'Edit workout details'} onPress={()=>setShowMetadata(x=>!x)}/>
+      {showMetadata&&<>
 
       <Input label="Workout name" value={title} onChange={setTitle}/>
       <Input label="Date (YYYY-MM-DD)" value={day} onChange={setDay} maxLength={10}/>
       <Choice label="Overall fatigue" values={['Low','Normal','High']} value={fatigue} onChange={setFatigue}/>
       <Input label="Workout notes" value={notes} onChange={setNotes} maxLength={500}/>
-      <Button label="Save workout details" disabled={busy} onPress={()=>commit(data)}/>
+      <Button label="Save workout details" disabled={busy} onPress={()=>commit(data)}/></>}
     </Card>
     {data.status==='active'&&<Timer timer={data.timer} conditioning={data.conditioning} rest={target?.rest||90} busy={busy} save={timer=>commit({...data,timer})}/>}
 
@@ -150,7 +155,7 @@ function Editor({record,profile,put}) {
         <ExerciseSketch name={form.name}/>
         <FlipCounter value={repDisplay(form.reps)} label="Repetitions"/>
         {target?.max>0&&<GoalTrack label="Rep target" value={/^\d{1,3}$/.test(String(form.reps))?Number(form.reps):0} total={target.max}/>}
-        {target?.sets>0&&<GoalTrack label="Sets saved" value={data.sets.filter(s=>s.name===target.name&&s.reps>0).length} total={target.sets}/>} 
+        {target?.sets>0&&<GoalRing label="Sets saved" value={data.sets.filter(s=>s.name===target.name&&s.reps>0).length} total={target.sets}/>} 
         <Row><Button label="− Rep" disabled={busy} onPress={()=>setForm(old=>({...old,reps:stepReps(old.reps,-1)}))}/><Button label="+ Rep" disabled={busy} onPress={()=>setForm(old=>({...old,reps:stepReps(old.reps,1)}))}/></Row>
         <Input label="Reps" value={form.reps} numeric onChange={x=>field('reps',x)}/>
         <Input label="Reps in reserve (optional)" value={form.rir} numeric onChange={x=>field('rir',x)}/>

@@ -8,7 +8,7 @@ Forge is an offline workout planner and tracker for Android and iOS. Set up a we
 - Workout template library: strength, conditioning and mixed sessions, searchable by title or movement, with previews and direct start.
 - Workout history search and active/completed filters.
 - Live manual rep controls, animated split-flap counters, rest/WOD countdowns and set progress.
-- Theme-aware metric tiles, rounded navigation and decorative offline exercise sketches for selected movements.
+- Weekly training-day goal ring, session volume and conditioning summaries, theme-aware metric tiles, rounded navigation and decorative offline exercise sketches for selected movements.
 - Separate planned and reported effort, performance trends, personal records and baseline tests.
 - AI planner, CrossFit benchmarks, lift programs and cricket training tools.
 - Local SQLite storage, JSON backup/restore and CSV export.
@@ -27,7 +27,7 @@ Use `npm run android` or `npm run ios` with the appropriate native toolchain. Se
 
 ## UI redesign status
 
-The dynamic UI is implemented incrementally. Counters, metrics, navigation, searchable history and template discovery are implemented in source; native device validation and complete illustrated catalog coverage remain outstanding. Sketches are decorative, not exercise-form instruction. See [redesign plan](doc/DYNAMIC-UI-REDESIGN-PLAN.md) and [validation checklist](doc/DYNAMIC-UI-VALIDATION.md).
+The dynamic UI is implemented incrementally. Counters, metrics, navigation, searchable history and template discovery are implemented in source; native device validation and visual parity with the concept and custom/sport-specific illustration coverage remain outstanding. Sketches are decorative, not exercise-form instruction. See [redesign plan](doc/DYNAMIC-UI-REDESIGN-PLAN.md) and [validation checklist](doc/DYNAMIC-UI-VALIDATION.md).
 
 ## UI ideas
 

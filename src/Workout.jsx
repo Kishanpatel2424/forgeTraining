@@ -6,6 +6,7 @@ import {Body,Button,Card,Choice,Emphasis,Hero,Input,Row,Title} from './ui.jsx';
 import {toDisplay,toKg,round} from './training.mjs';
 import {remainingSeconds,startTimer,timerAfterEntry} from './workout-timer.mjs';
 import {MetricTiles,GoalTrack} from './components/TrainingMetrics.jsx';
+import ExerciseSketch from './components/ExerciseSketch.jsx';
 import FlipCounter from './components/FlipCounter.jsx';
 import {repDisplay,timerDisplay,stepReps} from './flip-counter.mjs';
 import SessionEffort,{PlannedEffort} from './SessionEffort.jsx';
@@ -146,6 +147,7 @@ function Editor({record,profile,put}) {
       <Input label="Exercise" value={form.name} onChange={x=>field('name',x)}/>
       {mode==='Strength'?<>
         <Input label={'Load ('+profile.unit+') · leave blank for bodyweight'} value={form.weight} numeric onChange={x=>field('weight',x)}/>
+        <ExerciseSketch name={form.name}/>
         <FlipCounter value={repDisplay(form.reps)} label="Repetitions"/>
         {target?.max>0&&<GoalTrack label="Rep target" value={/^\d{1,3}$/.test(String(form.reps))?Number(form.reps):0} total={target.max}/>}
         {target?.sets>0&&<GoalTrack label="Sets saved" value={data.sets.filter(s=>s.name===target.name&&s.reps>0).length} total={target.sets}/>} 
@@ -186,13 +188,16 @@ function Editor({record,profile,put}) {
   </>;
 }
 export default function Workout({workouts,selected,setSelected,onNew,profile,put}) {
+  const [query,setQuery]=useState('');
+  const [filter,setFilter]=useState('All');
+  const visible=workouts.filter(r=>(filter==='All'||r.data.status===(filter==='Active'?'active':'complete'))&&[r.data.title,r.day,...r.data.sets.map(s=>s.name)].some(v=>String(v).toLowerCase().includes(query.trim().toLowerCase())));
   const open=workouts.find(r=>r.id===selected);
   return <>
     <Hero title="Workout log"><Body muted>Each saved entry is written to SQLite immediately.</Body></Hero>
     {open?<><Button label="Back to workout history" onPress={()=>setSelected(null)}/><Editor key={open.id} record={open} profile={profile} put={put}/></>:
-      <Card><Title>Workout history</Title><Button primary label="New workout" onPress={()=>onNew(null)}/>
+      <Card><Title>Workout library & history</Title><Input label="Search workouts or exercises" value={query} onChange={setQuery}/><Choice label="Status" values={['All','Active','Completed']} value={filter} onChange={setFilter}/><Button primary label="New workout" onPress={()=>onNew(null)}/>
         {!workouts.length&&<Body muted>Saved sessions will appear here.</Body>}
-        {workouts.map(r=><Row key={r.id}><Body>{r.day} · {r.data.sets.length} entries</Body>
+        {!visible.length&&workouts.length>0&&<Body muted>No matching workouts.</Body>}{visible.map(r=><Row key={r.id}><Body>{r.day} · {r.data.sets.length} entries</Body>
           <Button label={(r.data.status==='active'?'Resume ':'Edit ')+r.data.title} onPress={()=>setSelected(r.id)}/>
         </Row>)}
       </Card>}

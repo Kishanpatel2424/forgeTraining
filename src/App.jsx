@@ -26,7 +26,7 @@ import CrossFitBenchmarks from './CrossFitBenchmarks.jsx';
 import LiftProgram from './LiftProgram.jsx';
 import {LockScreenSetting,useLockScreenTimer} from './LockScreenTimer.jsx';
 
-const tabs=[['plan','Plan'],['benchmark','Baseline'],['log','Log'],['progress','Progress'],['more','More']];
+const tabs=[['plan','Home'],['benchmark','Baseline'],['log','Workouts'],['progress','Progress'],['more','More']];
 const fresh=()=>({status:'active',title:'Workout',notes:'',fatigue:'Normal',sets:[],targets:[],conditioning:null});
 let startup;
 function connect() {

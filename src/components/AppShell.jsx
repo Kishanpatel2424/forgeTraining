@@ -3,6 +3,7 @@ import {Pressable,ScrollView,StatusBar,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useTheme} from '../styles/theme-context.jsx';
 
+const symbols={plan:'⌂',benchmark:'◎',log:'▤',progress:'▥',more:'⋯'};
 function TabBar({tabs,activeTab,onTab}) {
   const {shell}=useTheme();
   if(!tabs.length)return null;
@@ -11,7 +12,7 @@ function TabBar({tabs,activeTab,onTab}) {
       const selected=activeTab===id;
       return <Pressable key={id} onPress={()=>onTab(id)} accessibilityRole="tab"
         accessibilityState={{selected}} style={[shell.tab,selected&&shell.activeTab]}>
-        <Text style={[shell.tabText,selected&&shell.activeTabText]}>{label}</Text>
+        <Text accessible={false} style={[shell.tabText,selected&&shell.activeTabText,{fontSize:22}]}>{symbols[id]}</Text><Text style={[shell.tabText,selected&&shell.activeTabText]}>{label}</Text>
       </Pressable>;
     })}
   </View>;

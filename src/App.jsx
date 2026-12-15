@@ -16,6 +16,7 @@ import AppShell from './components/AppShell.jsx';
 import {themeChoices,themeId} from './themes.mjs';
 import Benchmarks from './Benchmarks.jsx';
 import {Plan,Preferences} from './Plan.jsx';
+import WorkoutLibrary from './WorkoutLibrary.jsx';
 import Workout from './Workout.jsx';
 import Progress from './Progress.jsx';
 import Learn from './Learn.jsx';
@@ -176,6 +177,7 @@ function TrainingApp() {
   if(!database)screen=<Hero title="Forge Training">{failure?<><Body>{failure}</Body>
     <Button label="Retry database" onPress={()=>{setFailure('');retry(attempt=>attempt+1);}}/></>:<ActivityIndicator color={color.accent}/>}</Hero>;
   else if(page==='benchmark')screen=<Benchmarks records={benchmarks} put={put} onDone={()=>change('plan')}/>;
+  else if(page==='library')screen=<WorkoutLibrary profile={profile} onStart={startWorkout} onHistory={()=>{setSelected(null);change('log');}}/>;
   else if(page==='log')screen=<Workout workouts={workouts} selected={selected} setSelected={setSelected} onNew={startWorkout} profile={profile} put={put}/>;
   else if(page==='progress')screen=<Progress workouts={workouts} profile={profile} activityRecords={dailyActivity} put={put} onBench={()=>change('benchmark')}/>;
   else if(page==='more'){
@@ -221,13 +223,13 @@ function TrainingApp() {
     <Button label="Enter known benchmark results now" onPress={()=>change('benchmark')}/></Hero>
     <Preferences profile={profile} onSave={saveProfile}/></>;
   else screen=scheduleSnapshot?<Schedule {...scheduleSnapshot} onSave={saveSchedule} onClose={()=>setScheduleSnapshot(null)}/>:
-    <><Button label="Edit schedule" onPress={openSchedule}/>
+    <><Button primary label="Explore workout library" onPress={()=>change('library')}/><Button label="Edit schedule" onPress={openSchedule}/>
       {schedule&&<CalendarSuggestions profile={profile} template={schedule} overrides={overrides} workouts={workouts} cricketRole={cricket?.data.role} bowlingSessions={bowlingSessions} liftProgram={liftProgram?.data} onStart={startWorkout}/>}
       <Plan profile={profile} plans={plans} workouts={workouts} put={put} onStart={startWorkout} onBench={()=>change('benchmark')}/></>;
 
   const screenKey=(scheduleSnapshot?'schedule':page)+'-'+(page==='log'?(selected||'history'):page==='more'?more:'');
   return <ThemeProvider theme={theme}>
-    <AppShell screenKey={screenKey} notice={notice} tabs={database?tabs:[]} activeTab={page} onTab={change}>
+    <AppShell screenKey={screenKey} notice={notice} tabs={database?tabs:[]} activeTab={page==='library'?'plan':page} onTab={change}>
       {screen}
     </AppShell>
   </ThemeProvider>;

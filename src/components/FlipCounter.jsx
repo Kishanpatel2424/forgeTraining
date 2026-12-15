@@ -4,27 +4,30 @@ import {useTheme} from '../styles/theme-context.jsx';
 import {dynamicColors,dynamicTokens as t} from '../styles/dynamic-tokens.mjs';
 import {flipDuration} from '../flip-counter.mjs';
 
+function Half({digit,bottom,c,style}){
+ return <Animated.View style={[s.half,bottom?s.bottom:s.top,{backgroundColor:c.face},style]}>
+ <View style={[s.full,bottom&&{top:-t.digitHeight/2}]}><Text allowFontScaling={false} style={[s.number,{color:c.ink}]}>{digit}</Text></View></Animated.View>;
+}
 function Digit({digit,motion,c}){
-  const previous=useRef(digit);
-  const progress=useRef(new Animated.Value(1)).current;
-  useEffect(()=>{
-    if(previous.current===digit)return;
-    previous.current=digit;
-    progress.stopAnimation();
-    progress.setValue(motion?0:1);
-    if(!motion)return;
-    const animation=Animated.timing(progress,{toValue:1,duration:flipDuration,easing:Easing.out(Easing.cubic),useNativeDriver:true});
-    animation.start();
-    return ()=>animation.stop();
-  },[digit,motion,progress]);
-  useEffect(()=>{if(!motion){progress.stopAnimation();progress.setValue(1);}},[motion,progress]);
-  const rotateX=progress.interpolate({inputRange:[0,1],outputRange:['-75deg','0deg']});
-  return <View style={[s.digit,{backgroundColor:c.face,borderColor:c.edge}]}>
-    <Animated.View style={[s.face,{transform:[{perspective:300},{rotateX}]}]}>
-      <Text allowFontScaling={false} style={[s.number,{color:c.ink}]}>{digit}</Text>
-    </Animated.View>
-    <View style={[s.hinge,{backgroundColor:c.hinge}]}/>
-  </View>;
+ const last=useRef(digit);
+ const [old,setOld]=useState(digit);
+ const p=useRef(new Animated.Value(1)).current;
+ useEffect(()=>{
+ const prior=last.current;last.current=digit;p.stopAnimation();
+ if(!motion||prior===digit){setOld(digit);p.setValue(1);return;}
+ setOld(prior);p.setValue(0);
+ const anim=Animated.timing(p,{toValue:1,duration:flipDuration,easing:Easing.linear,useNativeDriver:true});
+ anim.start(({finished})=>{if(finished)setOld(digit);});return ()=>anim.stop();
+ },[digit,motion,p]);
+ const top=p.interpolate({inputRange:[0,.5,1],outputRange:['0deg','-90deg','-90deg']});
+ const bottom=p.interpolate({inputRange:[0,.5,1],outputRange:['90deg','90deg','0deg']});
+ const topOpacity=p.interpolate({inputRange:[0,.499,.5,1],outputRange:[1,1,0,0]});
+ const bottomOpacity=p.interpolate({inputRange:[0,.499,.5,1],outputRange:[0,0,1,1]});
+ return <View style={[s.digit,{backgroundColor:c.face,borderColor:c.edge}]}>
+ <Half digit={digit} c={c}/><Half digit={old} bottom c={c}/>
+ <Half digit={old} c={c} style={{opacity:topOpacity,transform:[{perspective:300},{translateY:t.digitHeight/4},{rotateX:top},{translateY:-t.digitHeight/4}]}}/>
+ <Half digit={digit} bottom c={c} style={{opacity:bottomOpacity,transform:[{perspective:300},{translateY:-t.digitHeight/4},{rotateX:bottom},{translateY:t.digitHeight/4}]}}/>
+ <View style={[s.hinge,{backgroundColor:c.hinge}]}/></View>;
 }
 export default function FlipCounter({value,label}){
   const {color}=useTheme();
@@ -47,7 +50,8 @@ export default function FlipCounter({value,label}){
 const s=StyleSheet.create({
  row:{flexDirection:'row',justifyContent:'center',alignItems:'center',flexWrap:'wrap',gap:t.gap},
  digit:{width:t.digitWidth,height:t.digitHeight,borderRadius:10,borderWidth:1,overflow:'hidden',justifyContent:'center'},
- face:{flex:1,justifyContent:'center',alignItems:'center'},
+ half:{position:'absolute',left:0,right:0,height:t.digitHeight/2,overflow:'hidden'},
+ top:{top:0},bottom:{top:t.digitHeight/2},full:{position:'absolute',top:0,left:0,right:0,height:t.digitHeight,justifyContent:'center',alignItems:'center'},
  number:{fontSize:t.digitSize,fontWeight:'800',fontVariant:['tabular-nums']},
  hinge:{position:'absolute',left:0,right:0,top:'50%',height:2},
  colon:{fontSize:30,fontWeight:'700'}

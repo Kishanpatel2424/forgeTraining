@@ -1,3 +1,4 @@
+import {MetricTiles,GoalTrack} from './components/TrainingMetrics.jsx';
 import React,{useState} from 'react';
 import {Alert} from 'react-native';
 import {Body,Button,Card,Choice,Hero,Input,Row,Title} from './ui.jsx';
@@ -95,6 +96,7 @@ export function Plan({profile,plans,workouts,put,onStart,onBench}) {
     <Hero title="Your training week"><Body muted>{profile.days} planned training days · around {profile.minutes} minutes each</Body>
       <Button label="Fitness baseline" onPress={onBench}/>
     </Hero>
+    <Card><Title>Training dashboard</Title><MetricTiles items={[{label:'Completed sessions',value:recent.length},{label:'Weekly goal',value:profile.days},{label:'Planned minutes',value:profile.minutes}]}/><Body muted>Selected day · {dayNames[day]} · {workout.title}</Body><GoalTrack label="Exercises included" value={workout.moves.length-skipped.length} total={workout.moves.length}/></Card>
     <Choice label="Sample schedule" values={dayNames.map((name,i)=>[i,name.slice(0,3)])} value={day}
       onChange={i=>{setDay(i);setSkipped([]);setEdit(false);}}/>
     {edit?<Editor key={day} workout={workout} profile={profile} save={save} cancel={()=>setEdit(false)}/>:
